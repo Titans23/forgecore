@@ -3,7 +3,8 @@
 ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名为 `forge_core`。
 当前版本提供消息、工具结果、运行时事件类型、事件校验、观测上下文、用量计价和脱敏。
 支持会话日志、消息队列、分支、故障恢复和只读导出。工具目录、授权规则、可信插件、模型流观察和历史压缩可单独使用。
-完整 Agent 循环、会话装配、模型供应商和编程功能仍由 ForgeCode 提供。
+可直接使用 `forge_core.runtime.agent_loop.Conversation` 和注入的模型客户端执行回合。
+ForgeCode 复用同一个循环，负责公开会话 SDK、模型供应商适配和编程功能。
 
 ## 会话
 

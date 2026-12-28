@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "forge-core"
-version = "0.1.0.dev13"
+version = "0.1.0.dev14"
 description = "Standalone Python package for the ForgeCore runtime"
 requires-python = ">=3.12"
 license = "MIT"

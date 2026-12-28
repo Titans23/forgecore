@@ -127,6 +127,25 @@ assert ToolCall(0, "c", "read", {}).id == "c"
 assert Path(forge_core.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert metadata.version("forge-core") == forge_core.__version__ == sys.argv[1]
 assert util.find_spec("forge") is None
+import asyncio
+from forge_core.runtime.agent_loop import Conversation
+from forge_core.runtime.state import ModelTextDelta, ModelResponseCompleted, TurnCompleted
+
+class LocalModel:
+    async def stream(self, **kwargs):
+        yield ModelTextDelta("ok")
+        yield ModelResponseCompleted("end_turn")
+
+async def exercise():
+    chat = Conversation(LocalModel())
+    try:
+        result, = [e.result async for e in chat.stream("hello") if isinstance(e, TurnCompleted)]
+        assert result.text == "ok" and result.model_calls == 1
+        assert result.completion_report.verification_status == "unverified"
+    finally:
+        await chat.runtime_close()
+
+asyncio.run(exercise())
 print("Standalone install passed", forge_core.__version__)
 """, VERSION)
 

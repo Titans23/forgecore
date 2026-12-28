@@ -9,7 +9,7 @@ from typing import Any
 from forge_core.agents import CORE_SYSTEM_PROMPT
 from forge_core.context.manager import ContextManager
 from forge_core.hooks import HookEvent, HookOutcome
-from forge_core.messages import UserInput, normalize_input
+from forge_core.messages import UserInput, input_text, normalize_input
 from forge_core.observability.recorder import JournalRecorder
 from forge_core.permissions.policy import SessionPolicy
 from forge_core.runtime.capabilities import ModelCapabilities
@@ -140,10 +140,13 @@ class Conversation:
         inherited=current()
         recorder=(self.recorder_type(self.session_journal,scope=getattr(self.session_journal,'observation_scope',None),
                   scope_sink=getattr(self.session_journal,'observation_scope_sink',None)) if self.session_journal else inherited)
-        async with runner.policy.enter(runner.ctx):
-            with recorder.turn(nested=self.session_journal is None) if recorder else nullcontext():
-                self._running = True
-                try:
+        # Admission may await a host lease. Reserve the session before yielding control.
+        runner.state.goal = input_text(prompt)
+        runner.ctx.messages[:] = self.messages
+        self._running = True
+        try:
+            async with runner.policy.enter(runner.ctx):
+                with recorder.turn(nested=self.session_journal is None) if recorder else nullcontext():
                     if self.turn_baseline_handler is not None:
                         baseline = self.turn_baseline_handler()
                         if baseline is not None:
@@ -153,8 +156,8 @@ class Conversation:
                             if self.event_recorder is not None:
                                 self.event_recorder.record(event)
                             yield event
-                finally:
-                    self._running = False
+        finally:
+            self._running = False
 
     def record_model_request(self, kind: str, attributes: dict[str, Any]) -> None:
         if self.session_journal is not None:
@@ -317,7 +320,6 @@ class Conversation:
 
     async def runtime_close(self, *, reason: str = 'exit') -> dict | None:
         """Drain the owned resources once; children only close their own clients."""
-        import asyncio
         if self._close_task is None:
             self._close_task = asyncio.create_task(self._close_runtime(reason=reason))
         return await asyncio.shield(self._close_task)

@@ -12,6 +12,9 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/permissions/__init__.py",
+    "forge_core/permissions/policy.py",
+    "forge_core/permissions/context.py",
     "forge_core/tools/__init__.py",
     "forge_core/tools/registry.py",
     "forge_core/storage_paths.py", "forge_core/identifiers.py",

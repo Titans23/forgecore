@@ -79,3 +79,46 @@ sys.meta_path.insert(0, Block())
 from forge_core.tools.registry import ToolRegistry
 assert ToolRegistry().definitions == []
 """], cwd=tmp_path, check=True, timeout=20)
+
+
+def test_partial_target_or_missing_capability_never_dispatches():
+    from dataclasses import replace
+    from forge_core.permissions.policy import PermissionRequest, PermissionRule, SessionPolicy
+    from forge_core.tools.registry import ToolRegistry
+
+    tool = Lookup()
+    registry = ToolRegistry([tool])
+    allowed = PermissionRequest("verify", "orders.read", "low", ("order/1",))
+    grant = PermissionRule("allow", "orders.read", "order/1")
+    policy = SessionPolicy(capabilities={"orders.read"}, rules=[grant])
+    assert asyncio.run(policy.authorize(allowed)).action == "allow"
+    for request in (replace(allowed, targets=("order/1", "order/2")),
+                    replace(allowed, capability="orders.write"), replace(allowed, capability=""),
+                    replace(allowed, hard_deny=True), replace(allowed, sandbox_mode="full-access")):
+        decision = asyncio.run(policy.authorize(request))
+        if decision.action == "allow":
+            asyncio.run(registry.execute("verify", {"order": 1}))
+        assert decision.action == "deny"
+    assert tool.calls == 0
+    assert asyncio.run(SessionPolicy().authorize(allowed)).action == "deny"
+    deny = PermissionRule("deny", "*", "order/1")
+    for rules in ([grant, deny], [deny, grant]):
+        policy = SessionPolicy(capabilities={"orders.read"}, rules=rules)
+        assert asyncio.run(policy.authorize(allowed)).action == "deny"
+
+
+def test_permission_context_is_task_local():
+    from forge_core.permissions.context import ToolApprovalContext, tool_approval_context
+
+    async def one(identity):
+        token = tool_approval_context.set(ToolApprovalContext(identity, None, None))
+        try:
+            await asyncio.sleep(0)
+            assert tool_approval_context.get().execution_id == identity
+        finally:
+            tool_approval_context.reset(token)
+
+    async def both():
+        await asyncio.gather(one("a"), one("b"))
+    asyncio.run(both())
+    assert tool_approval_context.get() is None

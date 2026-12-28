@@ -22,7 +22,7 @@ wheels = [
 
 [[package]]
 name = "forge-core"
-version = "0.1.0.dev16"
+version = "0.1.0.dev17"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },

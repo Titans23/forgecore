@@ -191,7 +191,7 @@ class RuntimeParts:
     turn_policy: TurnPolicy | None = None
     handlers: Mapping[str, EffectHandler] | None = None
     hooks: Any = None
-    child_factory: Any = None
+    child_factory: ChildFactory | None = None
     recorder: EventRecorder | None = None
     caller_deadline: float | None = None
     artifact_dir: Path | None = None
@@ -200,3 +200,25 @@ class RuntimeParts:
 
 class SessionComposition(Protocol):
     def assemble(self, scope: Path, state, journal, client) -> RuntimeParts: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ChildRequest:
+    definition: Any
+    role: str
+    parent_turn_id: str
+    tools: frozenset[str]
+    data_root: Path
+    deadline: float | None
+
+
+class ChildSession(Protocol):
+    conversation: Any
+    session_id: str
+
+    async def run(self, prompt): ...
+    async def close(self) -> dict | None: ...
+
+
+class ChildFactory(Protocol):
+    async def open(self, request: ChildRequest) -> ChildSession: ...

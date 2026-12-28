@@ -87,6 +87,10 @@ class Conversation:
         self._kernel_owns_events = False
         self.turn_state = None
 
+    async def run_child(self, prompt, definition, *, role="worker"):
+        from forge_core.runtime.children import run_child
+        return await run_child(self, prompt, definition, role=role)
+
     def _accepts_images(self):
         capabilities = getattr(self.client, 'capabilities', None)
         return not isinstance(capabilities, ModelCapabilities) or capabilities.accepts_images

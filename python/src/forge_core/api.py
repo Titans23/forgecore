@@ -13,6 +13,7 @@ from forge_core.messages import UserInput
 from forge_core.observability.sanitize import sanitize
 from forge_core.permissions.policy import PermissionRule, SessionPolicy
 from forge_core.plugins import PluginHost
+from forge_core.runtime.children import NeutralChildren
 from forge_core.runtime.factory import open_runtime
 from forge_core.runtime.ports import RuntimeParts
 from forge_core.runtime.state import TurnCompleted, TurnResult
@@ -125,6 +126,7 @@ class HarnessSession:
             model_override=model_override, defer_new_session=defer_new_session, convert_history=convert_history,
         )
         conversation.session_options = options
+        conversation.child_factory = NeutralChildren(conversation, cls.open, model_client_factory)
         return cls(conversation, journal, None, trajectory_recorder)
 
     @property

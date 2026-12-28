@@ -6,7 +6,7 @@ from zipfile import ZipFile
 import pytest
 
 import check_install
-from wheel_contents import DIST_INFO, PACKAGE_FILES, ROOT, VERSION
+from wheel_contents import DIST_INFO, PACKAGE_FILES, PROJECT, ROOT, VERSION
 
 
 @pytest.fixture
@@ -16,7 +16,8 @@ def candidate(tmp_path):
         for module in PACKAGE_FILES:
             archive.write(ROOT / "python/src" / module, module)
         archive.write(ROOT / "LICENSE", f"{DIST_INFO}/licenses/LICENSE")
-        archive.writestr(f"{DIST_INFO}/METADATA", f"Name: forge-core\nVersion: {VERSION}\n")
+        deps = "".join(f"Requires-Dist: {item}\n" for item in PROJECT["dependencies"])
+        archive.writestr(f"{DIST_INFO}/METADATA", f"Name: forge-core\nVersion: {VERSION}\n{deps}")
         archive.writestr(f"{DIST_INFO}/WHEEL", "Wheel-Version: 1.0\n")
         archive.writestr(f"{DIST_INFO}/RECORD", "")
     manifest = check_install.describe(wheel, "a" * 40)
@@ -26,6 +27,17 @@ def candidate(tmp_path):
 
 def test_matching_artifact(candidate):
     assert check_install.verify(candidate.parent, "a" * 40) == candidate
+
+
+def test_missing_event_resource(candidate):
+    with ZipFile(candidate) as archive:
+        entries = {name: archive.read(name) for name in archive.namelist()}
+    del entries["forge_core/_events.json"]
+    with ZipFile(candidate, "w") as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    with pytest.raises(ValueError, match="_events.json"):
+        check_install.describe(candidate, "a" * 40)
 
 
 def test_wrong_checkout(candidate):

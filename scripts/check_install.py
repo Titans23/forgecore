@@ -12,7 +12,7 @@ import tempfile
 import venv
 from zipfile import ZipFile
 
-from wheel_contents import DIST_INFO, PACKAGE_FILES, ROOT, VERSION, check_members
+from wheel_contents import DIST_INFO, PACKAGE_FILES, PROJECT, ROOT, VERSION, check_members
 
 
 FILENAME = f"forge_core-{VERSION}-py3-none-any.whl"
@@ -35,7 +35,8 @@ def describe(wheel: Path, commit: str) -> dict[str, str]:
         check_members(archive.namelist())
         metadata = BytesParser().parsebytes(archive.read(f"{DIST_INFO}/METADATA"))
         if (metadata.get_all("Name") != ["forge-core"] or
-                metadata.get_all("Version") != [VERSION] or metadata.get_all("Requires-Dist")):
+                metadata.get_all("Version") != [VERSION] or
+                sorted(metadata.get_all("Requires-Dist", [])) != sorted(PROJECT["dependencies"])):
             raise ValueError("Unexpected distribution metadata or runtime dependencies")
         if archive.read(f"{DIST_INFO}/licenses/LICENSE") != (ROOT / "LICENSE").read_bytes():
             raise ValueError("License mismatch")
@@ -99,6 +100,13 @@ def check_install(wheel: Path) -> None:
                            env=dict(os.environ, PIP_CONFIG_FILE=os.devnull), timeout=90)
 
         pip = ("-m", "pip", "--isolated", "--disable-pip-version-check")
+        # Install only locked third-party wheels. The project itself must come from the candidate.
+        requirements = outside / "dependencies.txt"
+        subprocess.run(["uv", "export", "--project", "python", "--locked", "--no-dev",
+                        "--no-emit-project", "--format", "requirements.txt", "--output-file", requirements],
+                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL, timeout=60)
+        subprocess.run(["uv", "pip", "install", "--python", python, "--only-binary", ":all:",
+                        "--require-hashes", "-r", requirements], cwd=outside, check=True, timeout=150)
         run(*pip, "install", "--no-index", "--no-cache-dir", wheel.resolve())
         run(*pip, "check")
         run("-c", """
@@ -106,7 +114,11 @@ from importlib import metadata, util
 from pathlib import Path
 import sys
 import forge_core
+from forge_core.protocol import event_bundle
+from forge_core.runtime.state import ToolCall
 
+assert event_bundle()["events"]["context.prepared"]["payload_schema"] == "event.context.prepared"
+assert ToolCall(0, "c", "read", {}).id == "c"
 assert Path(forge_core.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert metadata.version("forge-core") == forge_core.__version__ == sys.argv[1]
 assert util.find_spec("forge") is None

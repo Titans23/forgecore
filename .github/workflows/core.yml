@@ -1,0 +1,64 @@
+name: ForgeCore
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12.13"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: false
+      - run: uv sync --project python --locked --group dev
+      - run: uv run --project python --no-sync python scripts/check_install.py --build dist/candidate
+      - id: digest
+        run: echo "sha256=$(sha256sum dist/candidate/*.whl | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forge-core-candidate
+          path: |
+            dist/candidate/*.whl
+            dist/candidate/manifest.json
+          if-no-files-found: error
+
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: false
+      - run: uv lock --project python --check
+      - run: uv sync --project python --locked --group dev
+      - run: uv run --project python --no-sync python -I -B -m pytest -q python/tests
+      - run: uv run --project python --no-sync python scripts/check_boundaries.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: forge-core-candidate
+          path: dist/candidate
+      - run: >-
+          uv run --project python --no-sync python scripts/check_install.py
+          --verify dist/candidate --sha256 "${{ needs.build.outputs.sha256 }}"

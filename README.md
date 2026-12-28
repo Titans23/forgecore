@@ -10,10 +10,13 @@ ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名�
 ```sh
 uv sync --project python --locked --group dev
 uv run --project python --no-sync python -I -B -m pytest -q python/tests
-uv build --wheel --out-dir dist python
+uv run --project python --no-sync python scripts/check_boundaries.py
+uv run --project python --no-sync python scripts/check_install.py
 ```
 
-构建产物只用于本地验证。请勿将虚拟环境、构建产物、凭据或会话数据提交到版本库。
+最后一条命令要求工作树干净。首次执行时在 `dist/<提交号>/` 构建 wheel 与清单，
+后续执行复核原文件并在全新的仓外虚拟环境安装。单独构建和跨平台复核见[迁移说明](docs/migration.md)。
+请勿将虚拟环境、构建产物、凭据或会话数据提交到版本库。
 
 ## 许可和来源
 

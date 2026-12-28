@@ -1,0 +1,33 @@
+# ForgeCore 的迁移边界
+
+当前包只包含版本入口和 MIT 许可。应用仍独立运行，未接入此包。
+内核不得导入 ForgeCode、评测框架、下游应用、终端库或具体模型 SDK。
+`scripts/check_boundaries.py` 遍历包内所有 Python 文件，包括函数和类型检查分支。
+它识别普通导入和常见动态导入，不能静态确定的动态模块名需要先改为显式导入。
+此检查不能替代对运行时代码的审查。
+
+## 迁入源码
+
+1. 在[来源表](origins.csv)登记原仓库、完整提交、原文件路径与实际字节摘要、符号、目标、测试和许可。
+   原文件有未提交修改时，另存差异摘要，区分提交和工作树内容。
+2. 公共行为测试只依赖本包。兼容旧调用者的对照由下游项目维护。
+   更新 `scripts/wheel_contents.py` 中的精确清单及相应的归档测试。
+3. 修改依赖后刷新 `python/uv.lock`。每个对外消费的新构建使用独立版本号，保留旧候选。
+
+## 核对候选
+
+从干净提交构建，清单与 wheel 放在同一独立目录。以下命令从仓库根运行。
+`--build` 只写空目录，`--verify` 不会重新构建。
+
+```sh
+uv run --project python --no-sync python scripts/check_install.py --build dist/candidate
+uv run --project python --no-sync python scripts/check_install.py --verify dist/candidate
+```
+
+清单包含发行名、版本、仓库、提交、文件名、SHA-256、Python、平台和 uv 版本。
+CI 只在构建作业生成候选，单独传递摘要。Linux 和 Windows 下载同一份制品，
+校验提交、归档范围、源码、许可和摘要，再从仓外新环境离线安装并执行 `pip check`。
+只检查可信构建。清单与文件一起下载时，单凭两者相符无法确认制品来源。
+
+构建流程不会推送提交或发布包。下游切换时需一起固定来源提交、制品和依赖锁。
+回退时恢复上一组匹配的应用代码、锁和原始 wheel，并在新环境复验。

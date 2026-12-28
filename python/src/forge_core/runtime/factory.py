@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from inspect import iscoroutine, iscoroutinefunction
 from pathlib import Path
 
 from forge_core.agents import AgentDefinition
@@ -137,7 +138,11 @@ async def open_runtime(scope: Path, *, data_root: Path, model_client_factory, pl
         if not callable(model_client_factory):
             raise ValueError("A model_client_factory is required")
         model = startup.create()
-        if not callable(getattr(model, "stream", None)):
+        if iscoroutine(model):
+            model.close()
+            raise TypeError("The model factory must be synchronous")
+        stream = getattr(model, "stream", None)
+        if not callable(stream) or iscoroutinefunction(stream):
             raise TypeError("The model factory must return a streaming client")
         return model
 

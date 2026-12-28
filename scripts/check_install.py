@@ -145,7 +145,20 @@ async def exercise():
     finally:
         await chat.runtime_close()
 
+from forge_core.api import HarnessSession, SessionOptions
+
+async def exercise_sdk():
+    options = SessionOptions(data_root=Path.cwd() / "sdk-data")
+    async with await HarnessSession.open(options, model_client_factory=LocalModel) as session:
+        assert session.backend is None
+        assert (await session.run("hello")).text == "ok"
+        identity = session.session_id
+    async with await HarnessSession.open(options, model_client_factory=LocalModel,
+                                         resume_identifier=identity) as session:
+        assert len(session.conversation.messages) == 2
+
 asyncio.run(exercise())
+asyncio.run(exercise_sdk())
 print("Standalone install passed", forge_core.__version__)
 """, VERSION)
 

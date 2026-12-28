@@ -118,6 +118,7 @@ def activate(ctx, config):
             assert h.service("calls") == [{"order": 42}]
         assert model.closed == 1 and model.calls == model.ended == (1 if early else 2)
         kinds = [e["type"] for e in journal_events(h.journal.path)]
+        assert kinds.count("permission_decided") == 1
         assert kinds.count("tool_started") == kinds.count("tool_completed") == kinds.count("tool_result_message") == 1
         assert kinds.count("turn_cancelled") == int(early)
         assert kinds.count("turn_completed") == int(not early)
@@ -205,3 +206,11 @@ def test_unavailable_client_and_provider_plugin_cannot_enable_fallback(tmp_path)
     with pytest.raises(ValueError, match="host model registry") as caught:
         asyncio.run(HarnessSession.open(opts, model_client_factory=lambda: pytest.fail("created")))
     assert caught.value.plugin_cleanup["state"] == "clean"
+
+
+def test_async_factory_is_not_a_streaming_client(tmp_path):
+    async def unsupported():
+        return ScriptedModel()
+
+    with pytest.raises(TypeError, match="synchronous"):
+        asyncio.run(HarnessSession.open(SessionOptions(tmp_path), model_client_factory=unsupported))

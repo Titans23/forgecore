@@ -53,6 +53,18 @@ def _capability(owner, effect):
     return f"plugin.{owner}.read" if effect == "read_only" else None
 
 
+class _JournalAuthorizer:
+    """Record this session's decisions even when a child borrows its parent's policy."""
+    def __init__(self, delegate, journal):
+        self.delegate = delegate.delegate if isinstance(delegate, _JournalAuthorizer) else delegate
+        self.journal = journal
+
+    async def authorize(self, request):
+        decision = await self.delegate.authorize(request)
+        self.journal.append("permission_decided", sanitize(asdict(decision)))
+        return decision
+
+
 class _Composition:
     def __init__(self, options, host, authorizer):
         self.options = options
@@ -63,8 +75,10 @@ class _Composition:
         grants = {_capability(owner, "read_only") for owner in self.host.loaded} if self.host else set()
         policy = self.authorizer if self.authorizer is not None else SessionPolicy(
             capabilities=grants, rules=[PermissionRule("allow", name) for name in sorted(grants)])
+        journal.append("agent_configuration", {"name": self.options.agent.name, "base": "core",
+                                               "workspace": None})
         return RuntimeParts(
-            ToolRegistry(), authorizer=policy, caller_deadline=self.options.caller_deadline,
+            ToolRegistry(), authorizer=_JournalAuthorizer(policy, journal), caller_deadline=self.options.caller_deadline,
             artifact_dir=_private_path(scope, "context", journal.session_id),
         )
 

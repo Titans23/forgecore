@@ -3,8 +3,37 @@
 ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名为 `forge_core`。
 当前版本提供消息、工具结果、运行时事件类型、事件校验、观测上下文、用量计价和脱敏。
 支持会话日志、消息队列、分支、故障恢复和只读导出。工具目录、授权规则、可信插件、模型流观察和历史压缩可单独使用。
-可直接使用 `forge_core.runtime.agent_loop.Conversation` 和注入的模型客户端执行回合。
-ForgeCode 复用同一个循环，负责公开会话 SDK、模型供应商适配和编程功能。
+独立入口 `forge_core.api.HarnessSession` 与 ForgeCode 共用会话生命周期及回合循环。
+模型供应商适配、原生执行和编程功能由宿主提供。
+
+## 离线对话
+
+安装本地 wheel 后，注入一个同步工厂。客户端的 `stream` 直接返回异步迭代器。
+
+```python
+import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from forge_core.api import HarnessSession, SessionOptions
+from forge_core.runtime.state import ModelTextDelta, ModelResponseCompleted
+
+class Demo:
+    async def stream(self, messages, tools=None, system=None):
+        yield ModelTextDelta("你好")
+        yield ModelResponseCompleted("end_turn")
+
+async def main():
+    with TemporaryDirectory() as tmp:
+        options = SessionOptions(data_root=Path(tmp))
+        async with await HarnessSession.open(options, model_client_factory=Demo) as session:
+            print((await session.run("hello")).text)
+
+asyncio.run(main())
+```
+
+使用固定的私有目录和同名 Agent 时，向 `open` 传入 `resume_identifier=session_id` 即可恢复。
+每个会话同一时间只运行一个回合。提前停止消费请用 `contextlib.aclosing(session.stream(...))`。
+只加载明确受信任的插件。SDK 默认仅为这些插件映射只读能力，插件回调在宿主进程中运行。
 
 ## 会话
 

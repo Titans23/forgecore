@@ -5,8 +5,9 @@ from contextlib import AbstractAsyncContextManager
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
+from pathlib import Path
 
-from forge_core.permissions.policy import PermissionDecision, PermissionRequest
+from forge_core.permissions.policy import Authorizer, PermissionDecision, PermissionRequest
 from forge_core.runtime.state import CompletionReport, ToolCall
 from forge_core.runtime.turn_state import TurnState
 from forge_core.tool_types import ToolResult
@@ -176,3 +177,26 @@ class TurnPolicy(Protocol):
     async def assess(self, ctx: TurnContext) -> CompletionDecision: ...
     async def complete(self, ctx: TurnContext, status: str, reason: str,
                        reasons: tuple[str, ...]) -> CompletionDecision: ...
+
+
+class EventRecorder(Protocol):
+    def record(self, event) -> None: ...
+    def record_request(self, kind: str, attributes: dict) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeParts:
+    registry: ToolRegistry
+    authorizer: Authorizer | None = None
+    turn_policy: TurnPolicy | None = None
+    handlers: Mapping[str, EffectHandler] | None = None
+    hooks: Any = None
+    child_factory: Any = None
+    recorder: EventRecorder | None = None
+    caller_deadline: float | None = None
+    artifact_dir: Path | None = None
+    conversation_factory: Callable | None = None
+
+
+class SessionComposition(Protocol):
+    def assemble(self, scope: Path, state, journal, client) -> RuntimeParts: ...

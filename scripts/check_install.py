@@ -12,7 +12,7 @@ import tempfile
 import venv
 from zipfile import ZipFile
 
-from wheel_contents import DIST_INFO, ROOT, VERSION, check_members
+from wheel_contents import DIST_INFO, PACKAGE_FILES, ROOT, VERSION, check_members
 
 
 FILENAME = f"forge_core-{VERSION}-py3-none-any.whl"
@@ -39,9 +39,9 @@ def describe(wheel: Path, commit: str) -> dict[str, str]:
             raise ValueError("Unexpected distribution metadata or runtime dependencies")
         if archive.read(f"{DIST_INFO}/licenses/LICENSE") != (ROOT / "LICENSE").read_bytes():
             raise ValueError("License mismatch")
-        module = "forge_core/__init__.py"
-        if archive.read(module) != (ROOT / "python/src" / module).read_bytes():
-            raise ValueError(f"Source mismatch: {module}")
+        for module in PACKAGE_FILES:
+            if archive.read(module) != (ROOT / "python/src" / module).read_bytes():
+                raise ValueError(f"Source mismatch: {module}")
     return {
         "name": "forge-core",
         "version": VERSION,

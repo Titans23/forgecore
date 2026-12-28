@@ -6,14 +6,15 @@ from zipfile import ZipFile
 import pytest
 
 import check_install
-from wheel_contents import DIST_INFO, ROOT, VERSION
+from wheel_contents import DIST_INFO, PACKAGE_FILES, ROOT, VERSION
 
 
 @pytest.fixture
 def candidate(tmp_path):
     wheel = tmp_path / check_install.FILENAME
     with ZipFile(wheel, "w") as archive:
-        archive.write(ROOT / "python/src/forge_core/__init__.py", "forge_core/__init__.py")
+        for module in PACKAGE_FILES:
+            archive.write(ROOT / "python/src" / module, module)
         archive.write(ROOT / "LICENSE", f"{DIST_INFO}/licenses/LICENSE")
         archive.writestr(f"{DIST_INFO}/METADATA", f"Name: forge-core\nVersion: {VERSION}\n")
         archive.writestr(f"{DIST_INFO}/WHEEL", "Wheel-Version: 1.0\n")

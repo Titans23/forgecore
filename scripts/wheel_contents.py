@@ -11,9 +11,15 @@ VERSION = PROJECT["version"]
 DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
+PACKAGE_FILES = {
+    "forge_core/__init__.py", "forge_core/messages.py", "forge_core/tool_types.py",
+    "forge_core/runtime/__init__.py", "forge_core/runtime/state.py",
+    "forge_core/observability/__init__.py", "forge_core/observability/events.py",
+}
+
+
 def expected_members() -> set[str]:
-    return {
-        "forge_core/__init__.py",
+    return PACKAGE_FILES | {
         f"{DIST_INFO}/METADATA",
         f"{DIST_INFO}/WHEEL",
         f"{DIST_INFO}/RECORD",
@@ -25,8 +31,8 @@ def check_members(names: list[str]) -> None:
     counts = Counter(names)
     duplicates = sorted(name for name, count in counts.items() if count > 1)
     missing = sorted(expected_members() - counts.keys())
-    # ZIP writers may include explicit entries for the three parent directories.
-    directories = {"forge_core/", f"{DIST_INFO}/", f"{DIST_INFO}/licenses/"}
+    # ZIP writers may include explicit entries for parent directories.
+    directories = {name.rpartition("/")[0] + "/" for name in expected_members()}
     unexpected = sorted(counts.keys() - expected_members() - directories)
     if duplicates or missing or unexpected:
         raise ValueError(

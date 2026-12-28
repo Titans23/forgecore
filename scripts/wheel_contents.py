@@ -12,6 +12,14 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/models/__init__.py",
+    "forge_core/models/client.py",
+    "forge_core/runtime/startup.py",
+    "forge_core/runtime/request_snapshot.py",
+    "forge_core/runtime/model_observation.py",
+    "forge_core/runtime/turn_state.py",
+    "forge_core/runtime/chat_stream.py",
+    "forge_core/runtime/capabilities.py",
     "forge_core/agents.py",
     "forge_core/hooks.py",
     "forge_core/plugins.py",

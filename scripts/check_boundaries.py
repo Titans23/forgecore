@@ -28,7 +28,14 @@ def violations(package: Path) -> list[str]:
         name = path.relative_to(package).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=name)
         loaders = dynamic_loaders(tree)
+        path_components = {node.right for node in ast.walk(tree)
+                           if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)}
         for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                value = node.value.replace("\\", "/").casefold()
+                if ("/" in value or node in path_components) and "forgecode" in value.split("/"):
+                    errors.append(f"{name}:{node.lineno}: product checkout path")
+                continue
             if isinstance(node, ast.Import):
                 imports = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and not node.level:

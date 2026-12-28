@@ -1,6 +1,8 @@
 # ForgeCore 的迁移边界
 
-当前包只包含版本入口和 MIT 许可。应用仍独立运行，未接入此包。
+共享类型与事件校验由本包提供，调用者通过固定版本的 wheel 使用它们。
+事件只在 `contracts/events-v1.json` 维护。运行 `uv run --project python --no-sync python scripts/build_events.py`
+更新包内资源，提交前用 `--check` 核对。应用自行维护 RPC、数据库、执行策略和网络发送。
 内核不得导入 ForgeCode、评测框架、下游应用、终端库或具体模型 SDK。
 `scripts/check_boundaries.py` 遍历包内所有 Python 文件，包括函数和类型检查分支。
 它识别普通导入和常见动态导入，不能静态确定的动态模块名需要先改为显式导入。
@@ -26,7 +28,8 @@ uv run --project python --no-sync python scripts/check_install.py --verify dist/
 
 清单包含发行名、版本、仓库、提交、文件名、SHA-256、Python、平台和 uv 版本。
 CI 只在构建作业生成候选，单独传递摘要。Linux 和 Windows 下载同一份制品，
-校验提交、归档范围、源码、许可和摘要，再从仓外新环境离线安装并执行 `pip check`。
+校验提交、归档范围、源码、许可和摘要。仓外新环境按锁定哈希安装第三方依赖，
+再禁用索引安装本地 Core 并执行 `pip check`。
 只检查可信构建。清单与文件一起下载时，单凭两者相符无法确认制品来源。
 
 构建流程不会推送提交或发布包。下游切换时需一起固定来源提交、制品和依赖锁。

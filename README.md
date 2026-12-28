@@ -1,7 +1,8 @@
 # ForgeCore
 
 ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名为 `forge_core`。
-当前版本只提供包结构和版本信息。Agent 循环、会话和插件仍由 ForgeCode 提供。
+当前版本提供消息、工具结果、运行时事件类型、事件校验、观测上下文、用量计价和脱敏。
+Agent 循环、会话和插件仍由 ForgeCode 提供。
 
 ## 本地开发
 
@@ -9,6 +10,7 @@ ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名�
 
 ```sh
 uv sync --project python --locked --group dev
+uv run --project python --no-sync python scripts/build_events.py --check
 uv run --project python --no-sync python -I -B -m pytest -q python/tests
 uv run --project python --no-sync python scripts/check_boundaries.py
 uv run --project python --no-sync python scripts/check_install.py

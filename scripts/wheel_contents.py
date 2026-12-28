@@ -12,6 +12,9 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/context/__init__.py",
+    "forge_core/context/manager.py",
+    "forge_core/context/compactor.py",
     "forge_core/models/__init__.py",
     "forge_core/models/client.py",
     "forge_core/runtime/startup.py",

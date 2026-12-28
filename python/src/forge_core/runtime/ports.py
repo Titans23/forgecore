@@ -1,12 +1,14 @@
 """Explicit, per-call authorization and resource ownership across task boundaries."""
 from __future__ import annotations
 
+from contextlib import AbstractAsyncContextManager
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from forge_core.permissions.policy import PermissionDecision, PermissionRequest
-from forge_core.runtime.state import ToolCall
+from forge_core.runtime.state import CompletionReport, ToolCall
+from forge_core.runtime.turn_state import TurnState
 from forge_core.tool_types import ToolResult
 from forge_core.tools.registry import ToolEffect, ToolRegistry
 
@@ -128,3 +130,36 @@ class RegistryEffects:
 
     def start_job(self, call, run):
         raise RuntimeError("Background execution is unavailable")
+
+
+@dataclass(slots=True)
+class TurnContext:
+    """Only the active turn and its owned callbacks cross the policy boundary."""
+    state: TurnState
+    messages: list[dict]
+    deadline: float | None = None
+    feedback: Callable[[str], None] | None = None
+    terminal: tuple[str, str, str, tuple[str, ...]] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ContextDelta:
+    checkpoint_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CompletionDecision:
+    status: str
+    reason: str
+    reasons: tuple[str, ...] = ()
+    feedback: str | None = None
+    report: CompletionReport | None = None
+
+
+class TurnPolicy(Protocol):
+    def for_turn(self, ctx: TurnContext) -> TurnPolicy: ...
+    def enter(self, ctx: TurnContext) -> AbstractAsyncContextManager: ...
+    async def enrich(self, ctx: TurnContext) -> ContextDelta: ...
+    async def assess(self, ctx: TurnContext) -> CompletionDecision: ...
+    async def complete(self, ctx: TurnContext, status: str, reason: str,
+                       reasons: tuple[str, ...]) -> CompletionDecision: ...

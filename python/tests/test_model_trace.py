@@ -135,3 +135,140 @@ def test_startup_transfers_or_releases_once():
     assert client.closed == 1
     asyncio.run(session_client.aclose())
     assert client.closed == 2
+
+
+@pytest.mark.parametrize("mode", ["complete", "cancel", "partial", "reuse"])
+def test_read_only_projections_of_verified_journal(mode, tmp_path):
+    import json
+    from forge_core import __version__
+    from forge_core.plugins import PluginTool
+    from forge_core.sessions.store import SessionStore
+    from forge_core.sessions.trajectory import journal_to_openai, journal_to_atif
+    from forge_core.tools.registry import ToolRegistry
+
+    journal = SessionStore(tmp_path / "scope", data_root=tmp_path / "private").create(model="offline")
+    journal.inline_payload_bytes = 64
+    executions = []
+
+    def lookup(args):
+        executions.append(args["order"])
+        return "order-" + str(args["order"])
+
+    registry = ToolRegistry([PluginTool("orders", "verify", "", {"type": "object"}, lookup, "read_only")])
+
+    class Client:
+        model = "offline"
+
+        async def stream(self, **kwargs):
+            if mode == "cancel":
+                yield state.ModelTextDelta("Bearer hidden-value")
+                raise asyncio.CancelledError
+            yield state.ModelToolCallStarted(0, "same", "verify")
+            if mode == "partial":
+                yield state.ModelToolCallArgumentsDelta(0, '{"order":')
+                raise ConnectionError
+            yield state.ModelToolCallCompleted(call)
+            yield state.ModelResponseCompleted("tool_use")
+
+    async def record():
+        nonlocal call
+        for number in range(2 if mode == "reuse" else 1):
+            call = state.ToolCall(0, "same", "verify", {"order": number, "password": "sensitive-value"})
+            journal.record_turn_started("api_key=hidden-value", None)
+            turn = TurnState(request_event_sink=journal.append)
+            stream = ObservedModelClient(Client(), turn).stream([{"role": "user", "content": "private-order"}])
+            try:
+                async for _ in stream:
+                    pass
+            except asyncio.CancelledError:
+                journal.append("turn_cancelled", {})
+            except ConnectionError:
+                journal.append("turn_error", {"reason": "connection lost"})
+            else:
+                journal.record_tool_started(call.id, call.name, call.arguments)
+                result = await registry.execute(call.name, call.arguments)
+                journal.record_tool_completed(call.id, call.name, True, result={"content": result.content})
+                journal.record_tool_result_message({"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": call.id, "content": result.content}]}, None)
+                journal.append("turn_completed", {"status": "completed"})
+
+    call = None
+    asyncio.run(record())
+    path = journal.path
+    before = path.read_bytes(), executions.copy()
+    rows = journal_to_openai(path, secrets=("private-order",))
+    atif = journal_to_atif(path, secrets=("private-order",))
+    assert (path.read_bytes(), executions) == before
+    assert atif["agent"] == {"name": "ForgeCore", "version": __version__}
+    for secret in ("hidden-value", "private-order", "sensitive-value"):
+        assert secret not in json.dumps([rows, atif])
+    steps = [step for step in atif["steps"] if step["source"] == "agent"]
+    assert len(steps) == len(rows) == (2 if mode == "reuse" else 1)
+    assert len({row["metadata"]["turn_id"] for row in rows}) == len(rows)
+    for i, (row, step) in enumerate(zip(rows, steps, strict=True)):
+        meta = row["metadata"]
+        assert meta["turn_id"] == step["extra"]["turn_id"]
+        assert meta["completeness"]["model_requests"] == len(rows)
+        if mode in {"cancel", "partial"}:
+            assert not executions and not meta["tool_results"] and "tool_calls" not in step
+            assert "incomplete_response" in meta["completeness"]["problems"]
+            assert step["extra"]["incomplete"]
+            if mode == "partial":
+                assert meta["partial_tools"][-1]["partial_json"] == '{"order":'
+                assert step["extra"]["partial_tools"]["0"]["partial_json"] == '{"order":'
+            else:
+                assert meta["status"] == "cancelled"
+        else:
+            assert meta["completeness"]["responses_complete"] and not step["extra"]["incomplete"]
+            assert executions[i] == i
+            assert meta["tool_results"][0]["result"]["content"] == f"order-{i}"
+            assert json.loads(step["observation"]["results"][0]["content"]) == f"order-{i}"
+
+
+def test_metadata_recorder_uses_trusted_verification_and_never_enables_debug_by_name(tmp_path):
+    from forge_core.observability.recorder import JournalRecorder
+    from forge_core.observability.options import ObservationOptions
+    from forge_core.sessions.store import SessionStore
+    from forge_core.sessions.trajectory import journal_events
+
+    journal = SessionStore(tmp_path / "scope", data_root=tmp_path / "private").create(model="offline")
+    journal.observation_options = ObservationOptions(capture_mode="controlled_debug")
+    recorder = JournalRecorder(journal)
+    call = state.ToolCall(0, "lookup", "verify", {"secret": "hidden-value"})
+    with recorder.turn(), recorder.tool(call):
+        recorder.tool_started(call)
+        assert recorder.capture_debug("test", call.arguments)["state"] == "disabled"
+    events = [r["payload"]["event"] for r in journal_events(journal.path) if r["type"] == "observation"]
+    assert [e["event_type"] for e in events] == ["tool.started"]
+    assert "hidden-value" not in repr(events)
+    assert not list(tmp_path.rglob("controlled-debug"))
+
+
+def test_observed_requests_leave_no_debug_payload_or_zero_bill(tmp_path):
+    from forge_core.observability.recorder import JournalRecorder
+    from forge_core.sessions.store import SessionStore
+    from forge_core.sessions.trajectory import journal_events
+
+    journal = SessionStore(tmp_path / "scope", data_root=tmp_path / "private").create(model="offline")
+    recorder = JournalRecorder(journal)
+    turn = TurnState(request_event_sink=recorder.record_request)
+
+    class Script:
+        async def stream(self, **kwargs):
+            yield state.ModelTextDelta("private answer")
+            yield state.ModelUsageUpdate(state.TokenUsage(3, 1), usage_is_final=False)
+            raise ConnectionError
+
+    async def consume():
+        with recorder.turn():
+            async for _ in ObservedModelClient(Script(), turn).stream(
+                    [{"role": "user", "content": "private message"}]):
+                pass
+
+    with pytest.raises(ConnectionError):
+        asyncio.run(consume())
+    observations = [r["payload"]["event"] for r in journal_events(journal.path) if r["type"] == "observation"]
+    assert "private message" not in repr(observations) and "private answer" not in repr(observations)
+    end, = [e["attributes"] for e in observations if e["event_type"] == "model.request.failed"]
+    assert end["usage_quality"] == "unknown" and end["usage"] is None
+    assert not recorder.requests and not recorder.inputs and turn.unknown_usage_requests == 1

@@ -1,5 +1,7 @@
 """Failures must be detected before running code from a candidate wheel."""
 
+import base64
+import hashlib
 import json
 from zipfile import ZipFile
 
@@ -19,7 +21,14 @@ def candidate(tmp_path):
         deps = "".join(f"Requires-Dist: {item}\n" for item in PROJECT["dependencies"])
         archive.writestr(f"{DIST_INFO}/METADATA", f"Name: forge-core\nVersion: {VERSION}\n{deps}")
         archive.writestr(f"{DIST_INFO}/WHEEL", "Wheel-Version: 1.0\n")
-        archive.writestr(f"{DIST_INFO}/RECORD", "")
+    with ZipFile(wheel, "a") as archive:
+        lines = []
+        for name in archive.namelist():
+            data = archive.read(name)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+            lines.append(f"{name},sha256={digest},{len(data)}")
+        lines.append(f"{DIST_INFO}/RECORD,,")
+        archive.writestr(f"{DIST_INFO}/RECORD", "\n".join(lines) + "\n")
     manifest = check_install.describe(wheel, "a" * 40)
     (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return wheel
@@ -78,3 +87,18 @@ def test_manifest_must_identify_build(candidate, field):
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match=field):
         check_install.verify(candidate.parent, "a" * 40)
+
+
+@pytest.mark.parametrize("case", ["empty", "wrong_digest", "repeated"])
+def test_record_must_cover_exact_bytes(candidate, case):
+    record = f"{DIST_INFO}/RECORD"
+    with ZipFile(candidate) as source:
+        entries = {name: source.read(name) for name in source.namelist()}
+    raw = entries[record]
+    entries[record] = {"empty": b"", "wrong_digest": raw.replace(b"sha256=", b"sha256=X", 1),
+                       "repeated": raw + raw}[case]
+    with ZipFile(candidate, "w") as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    with pytest.raises(ValueError, match="RECORD"):
+        check_install.describe(candidate, "a" * 40)

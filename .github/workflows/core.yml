@@ -23,6 +23,7 @@ jobs:
         with:
           version: "0.12.5"
           enable-cache: false
+      - run: uv lock --project python --check
       - run: uv sync --project python --locked --group dev
       - run: uv run --project python --no-sync python scripts/check_install.py --build dist/candidate
       - id: digest
@@ -62,4 +63,4 @@ jobs:
           path: dist/candidate
       - run: >-
           uv run --project python --no-sync python scripts/check_install.py
-          --verify dist/candidate --sha256 "${{ needs.build.outputs.sha256 }}"
+          --verify dist/candidate --negative-checks --sha256 "${{ needs.build.outputs.sha256 }}"

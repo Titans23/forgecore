@@ -68,7 +68,9 @@ uv run --project python --no-sync python scripts/check_install.py
 ```
 
 最后一条命令要求工作树干净。首次执行时在 `dist/<提交号>/` 构建 wheel 与清单，
-后续执行复核原文件并在全新的仓外虚拟环境安装。单独构建和跨平台复核见[迁移说明](docs/migration.md)。
+后续执行复核原文件并在全新的仓外虚拟环境安装。
+已有第三方 wheel 目录时可使用 `--verify <候选目录> --sha256 <构建摘要> --deps <依赖目录> --negative-checks`。
+缺省时先按锁定哈希下载依赖，再断开索引安装。检查包括逐项 RECORD、独立聊天、插件计算、重开、轨迹、提前关闭和取消。单独构建和跨平台复核见[迁移说明](docs/migration.md)。
 请勿将虚拟环境、构建产物、凭据或会话数据提交到版本库。
 
 ## 许可和来源

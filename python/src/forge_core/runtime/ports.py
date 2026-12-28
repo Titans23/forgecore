@@ -1,0 +1,130 @@
+"""Explicit, per-call authorization and resource ownership across task boundaries."""
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from forge_core.permissions.policy import PermissionDecision, PermissionRequest
+from forge_core.runtime.state import ToolCall
+from forge_core.tool_types import ToolResult
+from forge_core.tools.registry import ToolEffect, ToolRegistry
+
+
+@dataclass(frozen=True, slots=True)
+class EffectPlan:
+    call: ToolCall
+    execution: ToolCall
+    request: PermissionRequest
+    background: bool = False
+    mode: str | None = None
+
+    def __post_init__(self):
+        if (self.execution.index, self.execution.id, self.execution.name) != (
+                self.call.index, self.call.id, self.call.name):
+            raise ValueError("Execution and approval must identify the same call")
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovedCall:
+    plan: EffectPlan
+    effect: ToolEffect
+    decision: PermissionDecision
+    checkpoint_id: str | None = None
+
+    def __post_init__(self):
+        if (self.decision.action != "allow" or self.decision.request != self.plan.request
+                or self.plan.request.hard_deny or self.plan.request.tool_name != self.plan.call.name):
+            raise ValueError("Missing or mismatched approval")
+
+
+@dataclass(slots=True)
+class EffectLease:
+    approved: ApprovedCall
+    release_resource: Callable[[], None] | None = None
+    on_start: Callable[[], Awaitable[None]] | None = None
+    started: bool = False
+    paths: tuple[str, ...] = ()
+    cleanup: dict | None = None
+
+    async def start(self):
+        if self.started:
+            raise RuntimeError("An admitted tool cannot be dispatched twice")
+        if self.on_start:
+            await self.on_start()
+        self.started = True
+
+    def release(self):
+        release, self.release_resource = self.release_resource, None
+        if release:
+            release()
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    result: ToolResult
+    change: Any = None
+    not_started: bool = False
+
+
+class EffectHandler(Protocol):
+    tracker: Any
+    checkpoint_errors: tuple[type[Exception], ...]
+
+    def paths(self, call: ToolCall) -> tuple[str, ...]: ...
+    def state(self) -> tuple[int, int]: ...
+    def plan(self, call: ToolCall, effect: ToolEffect) -> EffectPlan | ToolResult: ...
+    async def lookup(self, approved: ApprovedCall) -> tuple[str | None, ToolResult | None]: ...
+    async def reserve(self, approved: ApprovedCall) -> EffectLease: ...
+    async def execute(self, lease: EffectLease) -> ToolResult: ...
+    async def observe(self, lease: EffectLease, result: ToolResult) -> Observation: ...
+    def remember(self, key: str | None, call: ToolCall, result: ToolResult) -> None: ...
+    def start_job(self, call: ToolCall, run: Callable) -> ToolResult: ...
+
+
+def select_effect(registry: ToolRegistry, call: ToolCall, handlers: Mapping[str, EffectHandler]):
+    effect = registry.effect(call.name)
+    if effect not in ("read_only", "workspace_write", "process"):
+        return None
+    return handlers.get(effect)
+
+
+class RegistryEffects:
+    """In-process callbacks explicitly admitted by the host. No ambient authority."""
+    tracker = None
+    checkpoint_errors = ()
+
+    def __init__(self, registry):
+        self.registry = registry
+
+    def paths(self, call):
+        return ()
+
+    def state(self):
+        return 0, 0
+
+    def plan(self, call, effect):
+        request = self.registry.permission_request(call.name, call.arguments)
+        if request is None or not request.capability:
+            return ToolResult.fail("permission_denied", "No trusted capability mapping.")
+        return EffectPlan(call, call, request)
+
+    async def lookup(self, approved):
+        return None, None
+
+    async def reserve(self, approved):
+        return EffectLease(approved)
+
+    async def execute(self, lease):
+        call = lease.approved.plan.execution
+        await lease.start()
+        return await self.registry.execute(call.name, call.arguments)
+
+    async def observe(self, lease, result):
+        return Observation(result)
+
+    def remember(self, key, call, result):
+        pass
+
+    def start_job(self, call, run):
+        raise RuntimeError("Background execution is unavailable")

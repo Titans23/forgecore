@@ -12,6 +12,7 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/runtime/ports.py",
     "forge_core/observability/recorder.py",
     "forge_core/observability/context_snapshots.py",
     "forge_core/sessions/trajectory.py",

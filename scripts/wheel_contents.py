@@ -12,6 +12,7 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/api.py",
     "forge_core/runtime/factory.py",
     "forge_core/runtime/agent_loop.py",
     "forge_core/runtime/deadline.py",

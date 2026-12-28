@@ -130,6 +130,8 @@ class PluginContext:
     @property
     def data_dir(self):
         path = self._host.data_root / 'plugins' / self.plugin_id
+        if path.resolve() != self._host.data_root.resolve() / 'plugins' / self.plugin_id:
+            raise PluginError('Plugin data directory escapes its private scope')
         path.mkdir(parents=True, exist_ok=True)
         return path
 

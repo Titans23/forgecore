@@ -12,6 +12,7 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/sessions/__init__.py", "forge_core/sessions/codec.py", "forge_core/sessions/errors.py",
     "forge_core/observability/usage.py", "forge_core/observability/options.py",
     "forge_core/protocol.py", "forge_core/_events.json", "forge_core/py.typed",
     "forge_core/__init__.py", "forge_core/messages.py", "forge_core/tool_types.py",

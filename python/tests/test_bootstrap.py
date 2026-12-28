@@ -51,3 +51,9 @@ def test_wheel_needs_exactly_one_copy_of_each_file():
 def test_distribution_license_matches_repository():
     root = Path(__file__).resolve().parents[2]
     assert (root / "python/LICENSE").read_bytes() == (root / "LICENSE").read_bytes()
+
+
+def test_shared_types_are_visible_to_type_checkers():
+    from importlib.resources import files
+
+    assert files("forge_core").joinpath("py.typed").is_file()

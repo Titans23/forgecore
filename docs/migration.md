@@ -11,7 +11,8 @@
 ## 迁入源码
 
 1. 在[来源表](origins.csv)登记原仓库、完整提交、原文件路径与实际字节摘要、符号、目标、测试和许可。
-   原文件有未提交修改时，另存差异摘要，区分提交和工作树内容。
+   原文件有未提交修改时，留空 source_commit，在 working_tree_base 记录基准提交，
+   working_tree_diff_sha256 记录相对基准的差异摘要或 untracked。source_sha256 始终指实际输入字节。
 2. 公共行为测试只依赖本包。兼容旧调用者的对照由下游项目维护。
    更新 `scripts/wheel_contents.py` 中的精确清单及相应的归档测试。
 3. 修改依赖后刷新 `python/uv.lock`。每个对外消费的新构建使用独立版本号，保留旧候选。

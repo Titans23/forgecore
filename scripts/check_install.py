@@ -116,7 +116,12 @@ import sys
 import forge_core
 from forge_core.protocol import event_bundle
 from forge_core.runtime.state import ToolCall
+from forge_core.sessions.store import SessionStore
 
+store = SessionStore(Path.cwd() / "scope", data_root=Path.cwd() / "data")
+journal = store.create(model="offline")
+journal.record_user_message({"role": "user", "content": "hello"}, None)
+assert store.open(journal.session_id)[0].messages[0]["content"] == "hello"
 assert event_bundle()["events"]["context.prepared"]["payload_schema"] == "event.context.prepared"
 assert ToolCall(0, "c", "read", {}).id == "c"
 assert Path(forge_core.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())

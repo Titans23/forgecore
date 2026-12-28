@@ -12,6 +12,8 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/storage_paths.py", "forge_core/identifiers.py",
+    "forge_core/sessions/store.py", "forge_core/sessions/locking.py", "forge_core/sessions/inbox.py",
     "forge_core/sessions/__init__.py", "forge_core/sessions/codec.py", "forge_core/sessions/errors.py",
     "forge_core/observability/usage.py", "forge_core/observability/options.py",
     "forge_core/protocol.py", "forge_core/_events.json", "forge_core/py.typed",

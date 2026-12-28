@@ -2,7 +2,27 @@
 
 ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名为 `forge_core`。
 当前版本提供消息、工具结果、运行时事件类型、事件校验、观测上下文、用量计价和脱敏。
-Agent 循环、会话和插件仍由 ForgeCode 提供。
+支持会话日志、消息队列、分支和故障恢复。Agent 循环、编程任务和插件仍由 ForgeCode 提供。
+
+## 会话
+
+显式传入逻辑范围和独立的私有数据目录。以下代码使用临时目录，不读取用户会话。
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from forge_core.sessions.store import SessionStore
+
+with TemporaryDirectory() as tmp:
+    store = SessionStore(Path(tmp) / "scope", data_root=Path(tmp) / "private")
+    journal = store.create(model="offline")
+    journal.record_user_message({"role": "user", "content": "你好"}, None)
+    state, writer = store.open(journal.session_id)
+    assert state.info.sequence == writer.sequence
+```
+
+遇到未知领域任务时，`state.unsupported_tasks` 保留原载荷，`writer.read_only_reason` 说明拒绝续写的原因。
+旧版中性会话须显式 fork。写入结果不确定时关闭旧写入器，重新打开核对，不能自动重放工具。
 
 ## 本地开发
 

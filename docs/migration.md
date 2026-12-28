@@ -3,6 +3,11 @@
 共享类型与事件校验由本包提供，调用者通过固定版本的 wheel 使用它们。
 事件只在 `contracts/events-v1.json` 维护。运行 `uv run --project python --no-sync python scripts/build_events.py`
 更新包内资源，提交前用 `--check` 核对。应用自行维护 RPC、数据库、执行策略和网络发送。
+
+Journal 沿用 v2，状态、写入头和工具去重都来自同一有效分支。中性写入记录
+`writer=forge-core` 和 `forge_core_version`，兼容宿主可通过 `writer_version` 注入旧版 `forge_version`。
+领域任务由宿主的 `DomainCodec` 编解码并重放。宿主可提供 `task_id`、`changed_paths` 和 `summary`
+投影历史信息。原始日志无需批量改写。
 内核不得导入 ForgeCode、评测框架、下游应用、终端库或具体模型 SDK。
 `scripts/check_boundaries.py` 遍历包内所有 Python 文件，包括函数和类型检查分支。
 它识别普通导入和常见动态导入，不能静态确定的动态模块名需要先改为显式导入。

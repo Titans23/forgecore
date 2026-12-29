@@ -26,6 +26,9 @@ def inventory(wheel, version):
 
 
 class Script:
+    provider = 'local'
+    model = 'demo'
+
     def __init__(self, mode):
         self.mode = mode
         self.calls = self.closed = self.streams = 0

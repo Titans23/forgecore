@@ -6,7 +6,8 @@ from forge_core.models.errors import ModelCallError, ModelProtocolError
 from forge_core.events.model import (
     ModelProviderState, ModelResponseCompleted, ModelRetryScheduled, ModelUsageUpdate,
 )
-from .api import ModelTarget
+from .api import ModelPlan, ModelTarget
+from .client import Binding
 from .errors import ProviderError as ProviderError
 from .routing import contains_images, eligible_targets
 from .retry import retry_delay
@@ -30,8 +31,10 @@ class ProviderClient:
 
     def stream(self, messages, tools=None, system=None):
         target = ModelTarget(self.provider, self.model, 'direct')
-        return _attempts(((target, lambda: self),), messages, tools, system,
-                         self.max_attempts - 1, frozenset(), None)
+        plan = ModelPlan((target,), max_retries=self.max_attempts - 1)
+        # A caller holding this adapter owns it. The gateway owns only this request.
+        grant = Binding(lambda: self, self.capabilities, owned=False)
+        return ModelGateway(plan, {target: grant}).stream(messages, tools, system)
 
 
 async def _attempts(routes, messages, tools, system, retries, fallback_on, limiter):
@@ -132,6 +135,19 @@ class ModelGateway:
         self.capabilities = self._grants[self._primary].capabilities
         self.context_window = self.capabilities.context_window
         self.max_tokens = self.capabilities.max_output_tokens
+
+    @property
+    def plan(self):
+        """The public, credential-free routing decision for this session."""
+        return self._plan
+
+    def prepare(self):
+        """Resolve only the primary transport, without starting a request."""
+        if self._closed:
+            raise ProviderError('gateway_closed', 'Model gateway is closed')
+        if self._primary not in self._clients:
+            self._clients[self._primary] = self._grants[self._primary].factory()
+        return self
 
     def _get(self, target):
         if self._closed:

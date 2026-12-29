@@ -122,11 +122,11 @@ class HarnessSession:
                 error.plugin_cleanup = await host.close()
                 raise error
         if provider_config is not None and model_client_factory is None:
-            from forge_core.models import ProviderRegistry
+            from forge_core.models import ProviderRegistry, create_model_client
 
             def model_client_factory():
                 providers = ProviderRegistry(host.providers if host else None)
-                return providers.create(provider_config)
+                return create_model_client(provider_config, registry=providers)
         conversation, journal, _ = await open_runtime(
             scope, data_root=options.data_root, agent=options.agent,
             model_client_factory=model_client_factory, plugin_host=host,

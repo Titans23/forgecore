@@ -70,10 +70,13 @@ async def exercise():
     from forge_core.agents import AgentDefinition, PluginSpec
     from forge_core.api import HarnessSession, SessionOptions
     from forge_core.events import event_bundle
+    from forge_core.events.model import ModelTextDelta as Delta
+    from forge_core.events.conversation import TurnCompleted as Terminal
     from forge_core.models import Binding, ModelCapabilities, ModelGateway, ModelRequest, Requirements
     from forge_core.runtime.state import ModelTextDelta, TurnCompleted
     from forge_core.runtime.agent_loop import Conversation
     from forge_core.sessions.trajectory import journal_events, journal_to_openai, journal_to_atif
+    assert Delta is ModelTextDelta and Terminal is TurnCompleted
     assert event_bundle()["events"]["context.prepared"]["payload_schema"] == "event.context.prepared"
     direct = Conversation(Script("chat"))
     try:

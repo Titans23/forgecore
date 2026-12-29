@@ -14,6 +14,8 @@ ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名�
 `HarnessSession.open(options, provider_config=config)`。显式传入的 `model_client_factory` 优先。
 宿主负责解析密钥，Core 不查找项目配置文件。
 
+统一入口 `forge_core.models.create_model_client(config)` 和 `provider_config` 会话都返回或持有 `ModelGateway`。显式注入的工厂仍由宿主控制。注册表的 `create` 仅用于构造底层传输，默认网关按授权绑定，传输自身的重试次数为零。
+
 策略把 `ModelRequest` 转换为 `ModelPlan`。宿主按 `ModelTarget` 提供授权的 `Binding`，
 由 `ModelGateway(plan, grants, limiter=...)` 实现同一个流接口。可复用同一事件循环内的
 `RequestLimiter` 限制并发和每秒请求数。默认没有备用模型。只有显式允许的失败原因可触发切换。

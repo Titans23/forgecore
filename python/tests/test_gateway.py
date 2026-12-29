@@ -242,3 +242,51 @@ def test_public_owners_and_legacy_imports():
     assert chat_stream.chat_messages(history)[0]['reasoning_content'] == 'private'
     assert 'reasoning_content' not in chat_stream.chat_messages(history, deepseek=False)[0]
     assert deepseek.request_options(17, 'high') == {'max_tokens': 17, 'extra_body': {'reasoning_effort': 'high'}}
+
+
+def test_default_factory_passes_each_request_through_the_gateway_once(monkeypatch):
+    from forge_core.models import create_model_client
+    config = ProviderConfig('local', 'small', 'fixture', 'https://offline.invalid')
+    made, entered = [], []
+    script = Script([ModelCallError('rate_limit', 'busy', retryable=True)],
+                    [ModelUsageUpdate(TokenUsage(3, 2)), ModelTextDelta('hi'), DONE])
+    registry = ProviderRegistry()
+    def create(config, **opts):
+        made.append(opts)
+        return script
+    registry.register('local', create, capabilities=CAPS)
+    real = ModelGateway.stream
+    def watch(self, *args, **kwargs):
+        entered.append(self)
+        return real(self, *args, **kwargs)
+    monkeypatch.setattr(ModelGateway, 'stream', watch)
+    monkeypatch.setattr('forge_core.models.gateway.retry_delay', lambda *_: 0)
+    client = create_model_client(config, registry=registry, max_tokens=300, max_retries=1)
+    assert made == [dict(max_tokens=300, max_retries=0)]
+    assert not script.sent and client.max_tokens == 300 and client.prepare() is client
+    state = TurnState()
+    events = collect(ObservedModelClient(client, state))
+    assert entered == [client] and client.plan.max_retries == 1
+    assert len(script.sent) == state.model_calls == 2 and state.usage == TokenUsage(3, 2)
+    assert sum(isinstance(e, ModelRetryScheduled) for e in events) == 1
+    asyncio.run(client.aclose())
+    assert script.closed == 1
+    with pytest.raises(ProviderError, match='closed'):
+        client.prepare()
+
+
+def test_authorization_precedes_construction_and_backup_is_lazy():
+    from forge_core.models import gateway_for_plan
+    config = ProviderConfig('local', 'small', 'fixture', 'https://offline.invalid')
+    registry = ProviderRegistry()
+    script = Script([DONE])
+    registry.register('local', lambda *a, **k: script, capabilities=CAPS)
+    registry.register('other', lambda *a, **k: pytest.fail('unused transport'), capabilities=CAPS)
+    plan = ModelPlan((FIRST, SECOND), fallback_on=frozenset({'timeout'}))
+    with pytest.raises(ProviderError, match='authorized'):
+        gateway_for_plan(plan, {'primary': config, 'alternate': config}, registry=registry)
+    gateway = gateway_for_plan(plan, {'primary': config, 'alternate': replace(
+        config, provider='other', model_id='large')}, registry=registry).prepare()
+    assert collect(gateway) == [DONE]
+    asyncio.run(gateway.aclose())
+    assert script.closed == 1

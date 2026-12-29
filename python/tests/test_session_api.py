@@ -265,7 +265,9 @@ def activate(ctx, config):
     config = ProviderConfig("local", "x", "fixture", "https://offline.invalid")
 
     async def run():
+        from forge_core.models import ModelGateway
         async with await HarnessSession.open(options, provider_config=config) as h:
+            assert isinstance(h.conversation.client, ModelGateway)
             assert (await h.run("hi")).text == "private"
         async with await HarnessSession.open(options, provider_config=config, model_client_factory=ScriptedModel) as h:
             assert (await h.run("hi")).text == "ok"

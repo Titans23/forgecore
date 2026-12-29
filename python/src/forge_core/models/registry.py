@@ -43,10 +43,17 @@ class ProviderRegistry:
                                  model_input_modalities=config.input_modalities,
                                  context_window=config.context_window, max_output_tokens=config.max_tokens)
 
-    def bind(self, config):
-        return Binding(lambda: self.create(config, max_retries=0), self.capabilities(config))
+    def bind(self, config, *, max_tokens=None):
+        from dataclasses import replace
+        capabilities = self.capabilities(config)
+        if max_tokens is not None:
+            if type(max_tokens) is not int or max_tokens < 1:
+                raise ValueError('max_tokens must be positive')
+            capabilities = replace(capabilities, max_output_tokens=max_tokens)
+        return Binding(lambda: self.create(config, max_tokens=max_tokens, max_retries=0), capabilities)
 
     def create(self, config, *, max_tokens=None, max_retries=2):
+        """Low-level transport factory. A gateway binding always requests zero retries."""
         if type(max_retries) is not int or max_retries < 0:
             raise ValueError('max_retries must be a nonnegative integer')
         provider = config.provider

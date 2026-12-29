@@ -57,8 +57,9 @@ def transport(config, http):
 async def exercise(provider, mode):
     config = ProviderConfig(provider, 'test', 'fixture-key', 'https://offline.invalid/v1')
     registry = ProviderRegistry()
-    instance = registry.create(config)
-    assert instance.provider == provider
+    from forge_core.models import ModelGateway, create_model_client
+    instance = create_model_client(config, registry=registry)
+    assert isinstance(instance, ModelGateway) and instance.provider == provider
     await instance.aclose()
     requests, closed = [], []
 

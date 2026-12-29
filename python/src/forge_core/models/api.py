@@ -58,3 +58,27 @@ class ModelPlan:
 
 class ModelStrategy(Protocol):
     def __call__(self, request: ModelRequest) -> ModelPlan: ...
+
+
+def gateway_for_plan(plan, profiles, *, registry=None, limiter=None, max_tokens=None):
+    """Resolve references only against the host grant table. No configuration discovery."""
+    from .errors import ProviderError
+    from .gateway import ModelGateway
+    from .registry import ProviderRegistry
+
+    registry = ProviderRegistry() if registry is None else registry
+    grants = {}
+    for target in plan.candidates:
+        config = profiles.get(target.credential_ref)
+        if config is None or (config.provider, config.model_id) != (target.provider, target.model):
+            raise ProviderError('model_not_authorized', 'Model plan does not match the authorized profile')
+        grants[target] = registry.bind(config, max_tokens=max_tokens)
+    return ModelGateway(plan, grants, limiter=limiter)
+
+
+def create_model_client(config, *, registry=None, max_tokens=None, max_retries=2, limiter=None):
+    """Open one authorized model. Fail missing dependencies before replacing a live session."""
+    target = ModelTarget(config.provider, config.model_id, 'default')
+    plan = ModelPlan((target,), max_retries=max_retries)
+    return gateway_for_plan(plan, {'default': config}, registry=registry,
+                            max_tokens=max_tokens, limiter=limiter).prepare()

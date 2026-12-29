@@ -12,6 +12,17 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/models/registry.py",
+    "forge_core/models/rate_limit.py",
+    "forge_core/models/health.py",
+    "forge_core/models/errors.py",
+    "forge_core/models/retry.py",
+    "forge_core/models/gateway.py",
+    "forge_core/models/providers/__init__.py",
+    "forge_core/models/providers/openai.py",
+    "forge_core/models/providers/anthropic.py",
+    "forge_core/models/providers/gemini.py",
+    "forge_core/events/__init__.py",
     "forge_core/runtime/children.py",
     "forge_core/api.py",
     "forge_core/runtime/factory.py",

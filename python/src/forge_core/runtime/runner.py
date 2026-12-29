@@ -16,7 +16,7 @@ from forge_core.runtime.state import (
     ModelCallCompleted, ModelCallFailed, ModelCallStarted,
     ModelTextDelta, ModelReasoningDelta, ModelToolCallCompleted, ModelUsageUpdate, ToolCall, ModelProviderState, ModelResponseCompleted,
     ModelToolCallStarted, ModelToolCallArgumentsDelta,
-    ToolExecutionCompleted, ToolExecutionStarted, TurnCompleted, TurnResult,
+    ToolExecutionCompleted, TurnCompleted, TurnResult,
 )
 from forge_core.runtime.turn_state import TurnState, add_usage, parent_turn
 from forge_core.runtime.ports import TurnContext
@@ -294,6 +294,10 @@ class TurnRunner:
             visible_reasoning = False
             provider_state = None
             provider_completed = False
+            tool_fragments = set()
+            completed_indexes = set()
+            call_ids = set()
+            stop_reason = None
             try:
                 client = ObservedModelClient(c.client, self.state)
                 request_messages = c.context.prepare(self.messages)
@@ -302,17 +306,25 @@ class TurnRunner:
                 request_messages = _place_request_context(request_messages, prefix, sections, self.context_positions, hook_context)
                 async with aclosing(client.stream(request_messages, tools=tools, system=system)) as stream:
                     async for event in stream:
+                        if provider_completed:
+                            raise ModelProtocolError('Unexpected event after response terminal')
                         if isinstance(event, ModelProviderState):
                             provider_state = {'provider': event.provider, 'data': event.data}
                             continue
                         if isinstance(event, ModelResponseCompleted):
                             provider_completed = True
+                            stop_reason = event.stop_reason
                         if isinstance(event, ModelTextDelta):
                             parts.append(event.text)
                         elif isinstance(event, ModelReasoningDelta):
                             visible_reasoning = visible_reasoning or bool(event.text)
                         elif isinstance(event, ModelToolCallCompleted):
-                            calls.append(event.tool_call)
+                            call = event.tool_call
+                            if not isinstance(call.arguments, dict) or call.id in call_ids or call.index in completed_indexes:
+                                raise ModelProtocolError('Invalid or duplicate tool call', reason='invalid_tool_arguments')
+                            completed_indexes.add(call.index)
+                            call_ids.add(call.id)
+                            calls.append(call)
                             self.calls.append(event.tool_call)
                             self.state.record_tool_request()
                         elif isinstance(event, ModelUsageUpdate):
@@ -321,7 +333,12 @@ class TurnRunner:
                             continue
                         elif isinstance(event, (ModelToolCallStarted, ModelToolCallArgumentsDelta)):
                             partial_tools = True
+                            tool_fragments.add(event.index)
                         yield event
+                    # Usage is not a commit signal for pending side effects.
+                    if (calls or partial_tools) and (
+                            stop_reason not in ('tool_use', 'tool_calls') or not tool_fragments <= completed_indexes):
+                        raise ModelProtocolError('Tool stream has no valid terminal', reason='stream_termination_missing')
             except (ModelProtocolError, ModelCallError) as error:
                 yield ModelCallFailed(iteration, str(error), isinstance(error, ModelProtocolError))
                 partial = ''.join(parts)

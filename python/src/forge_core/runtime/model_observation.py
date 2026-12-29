@@ -18,6 +18,7 @@ from forge_core.runtime.turn_state import TurnState
 from forge_core.runtime.request_snapshot import RequestSnapshot
 
 
+request_target = ContextVar('forge_request_target', default=None)
 request_observer: ContextVar[Callable[[], None] | None] = ContextVar(
     'forge_model_request_observer', default=None,
 )
@@ -170,9 +171,10 @@ class ObservedModelClient:
             self.state.record_model_request(stage=self.stage)
             attempt_no+=1
             request_started = monotonic()
+            provider, model = request_target.get() or (getattr(self.client, 'provider', 'unreported'), frozen['model'])
             request = dict(request_id=uuid4().hex, ordinal=self.state.model_calls,
-                           invocation_id=invocation_id,attempt_no=attempt_no,requested_model=frozen['model'],
-                           provider=getattr(self.client,'provider','unreported'),
+                           invocation_id=invocation_id,attempt_no=attempt_no,requested_model=model,
+                           provider=provider,
                            stage=self.stage, text_characters=0, tool_blocks={}, stop_reason=None,
                            input_sha256=snapshot.sha256)
             if retry_started_ns is not None:

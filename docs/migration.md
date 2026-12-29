@@ -8,7 +8,10 @@ Journal 沿用 v2，状态、写入头和工具去重都来自同一有效分支
 `writer=forge-core` 和 `forge_core_version`，兼容宿主可通过 `writer_version` 注入旧版 `forge_version`。
 领域任务由宿主的 `DomainCodec` 编解码并重放。宿主可提供 `task_id`、`changed_paths` 和 `summary`
 投影历史信息。原始日志无需批量改写。
-内核不得导入 ForgeCode、评测框架、下游应用、终端库或具体模型 SDK。
+内核不得导入 ForgeCode、评测框架、下游应用或终端库。只有 models/providers 的三个可选适配器可导入各自声明的传输库。
+基础依赖、可选依赖及 wheel 文件表分开校验。模型事件和会话事件在 runtime.state 定义，由 events 统一导出。
+应用产生工作区、验证和审批事实。观测器按逻辑调用与实际尝试分别记录，包含失败和取消，公开投影省略私有续传数据。
+新旧入口使用相同事件类型。已持久化事件仍按原契约版本读取，界面和导出不触发重放执行。
 `scripts/check_boundaries.py` 遍历包内所有 Python 文件，包括函数和类型检查分支。
 它识别普通导入和常见动态导入，不能静态确定的动态模块名需要先改为显式导入。
 此检查不能替代对运行时代码的审查。

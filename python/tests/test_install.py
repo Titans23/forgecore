@@ -19,6 +19,9 @@ def candidate(tmp_path):
             archive.write(ROOT / "python/src" / module, module)
         archive.write(ROOT / "LICENSE", f"{DIST_INFO}/licenses/LICENSE")
         deps = "".join(f"Requires-Dist: {item}\n" for item in PROJECT["dependencies"])
+        for key, specs in PROJECT["optional-dependencies"].items():
+            deps += f"Provides-Extra: {key}\n"
+            deps += "".join(f"Requires-Dist: {spec} ; extra == '{key}'\n" for spec in specs)
         archive.writestr(f"{DIST_INFO}/METADATA", f"Name: forge-core\nVersion: {VERSION}\n{deps}")
         archive.writestr(f"{DIST_INFO}/WHEEL", "Wheel-Version: 1.0\n")
     with ZipFile(wheel, "a") as archive:
@@ -102,3 +105,18 @@ def test_record_must_cover_exact_bytes(candidate, case):
             archive.writestr(name, data)
     with pytest.raises(ValueError, match="RECORD"):
         check_install.describe(candidate, "a" * 40)
+
+
+@pytest.mark.parametrize("change", ["extra", "required", "changed", "missing"])
+def test_metadata_rejects_optional_dependency_drift(candidate, change):
+    from email.parser import BytesParser
+    with ZipFile(candidate) as archive:
+        raw = archive.read(f"{DIST_INFO}/METADATA")
+    broken = {
+        "extra": raw + b"Provides-Extra: unexpected\n",
+        "required": raw.replace(b" ; extra == 'openai'", b""),
+        "changed": raw.replace(b"httpx>=0.28", b"httpx>=0.27"),
+        "missing": raw.replace(b"Provides-Extra: gemini\n", b""),
+    }[change]
+    with pytest.raises(ValueError, match="metadata"):
+        check_install.check_metadata(BytesParser().parsebytes(broken))

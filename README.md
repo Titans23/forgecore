@@ -4,7 +4,25 @@ ForgeCore 是独立的 Python 发行包，发行名为 `forge-core`，导入名�
 当前版本提供消息、工具结果、运行时事件类型、事件校验、观测上下文、用量计价和脱敏。
 支持会话日志、消息队列、分支、故障恢复和只读导出。工具目录、授权规则、可信插件、模型流观察和历史压缩可单独使用。
 独立入口 `forge_core.api.HarnessSession` 与 ForgeCode 共用会话生命周期及回合循环。
-模型供应商适配、原生执行和编程功能由宿主提供。
+宿主决定哪些模型和凭据可以使用，提供原生执行与编程功能。Core 负责通用模型调用、流式传输与计量。
+
+## 模型和事件
+
+基础包不依赖模型 SDK。按需安装 `forge-core[openai]` 使用 Chat Completions、Responses 或 DeepSeek，
+`forge-core[anthropic]` 使用 Messages，`forge-core[gemini]` 使用 REST。
+用 `forge_core.models.ProviderConfig` 显式传入端点、模型和凭据，交给
+`HarnessSession.open(options, provider_config=config)`。显式传入的 `model_client_factory` 优先。
+宿主负责解析密钥，Core 不查找项目配置文件。
+
+策略把 `ModelRequest` 转换为 `ModelPlan`。宿主按 `ModelTarget` 提供授权的 `Binding`，
+由 `ModelGateway(plan, grants, limiter=...)` 实现同一个流接口。可复用同一事件循环内的
+`RequestLimiter` 限制并发和每秒请求数。默认没有备用模型。只有显式允许的失败原因可触发切换。
+跨模型请求不转交私有续传数据。参考 [独立安装探针](scripts/installed_probe.py) 的非编程策略。
+
+`forge_core.events` 导出原有模型与会话事件、`event_dict` 和持久事件校验。
+流式工具参数只能在收到有效工具终止事件后执行。自定义模型发完工具调用后需发
+`ModelResponseCompleted("tool_use")`。一次响应结束后仍可能继续请求模型，完整回合以
+`TurnCompleted` 结束。
 
 ## 离线对话
 

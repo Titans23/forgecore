@@ -174,7 +174,10 @@ class PluginContext:
 
     def register_provider(self, name, factory):
         self._require_active()
-        if name in self._host.providers:
+        from forge_core.models.registry import BUILTINS
+        if not callable(factory) or not isinstance(name, str) or not name.strip():
+            raise PluginError('Invalid provider')
+        if name in BUILTINS or name in self._host.providers:
             raise PluginError(f'Duplicate provider: {name}')
         self._host.providers[name] = factory
         self.effect(lambda: self._host.providers.pop(name, None))

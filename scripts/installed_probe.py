@@ -55,10 +55,19 @@ class Script:
         self.closed += 1
 
 
+def personal_strategy(request):
+    """Example of a non-coding, credential-free host policy."""
+    from forge_core.models import ModelPlan, ModelTarget
+    if request.role != "assistant" or "local" in request.forbidden:
+        raise ValueError("Unsupported assignment")
+    return ModelPlan((ModelTarget("local", "demo", request.selected),), request.requirements, max_retries=0)
+
+
 async def exercise():
     from forge_core.agents import AgentDefinition, PluginSpec
     from forge_core.api import HarnessSession, SessionOptions
-    from forge_core.protocol import event_bundle
+    from forge_core.events import event_bundle
+    from forge_core.models import Binding, ModelCapabilities, ModelGateway, ModelRequest, Requirements
     from forge_core.runtime.state import ModelTextDelta, TurnCompleted
     from forge_core.runtime.agent_loop import Conversation
     from forge_core.sessions.trajectory import journal_events, journal_to_openai, journal_to_atif
@@ -85,7 +94,9 @@ async def exercise():
         agent = AgentDefinition(plugins=(PluginSpec(str(plugin), trusted=True),)) if mode == "square" else AgentDefinition()
         opts = SessionOptions(data_root=data, agent=agent)
         model = Script(mode)
-        async with await HarnessSession.open(opts, model_client_factory=lambda: model) as handle:
+        plan = personal_strategy(ModelRequest("assistant", requirements=Requirements(tools=mode == "square")))
+        grants = {plan.candidates[0]: Binding(lambda: model, ModelCapabilities())}
+        async with await HarnessSession.open(opts, model_client_factory=lambda: ModelGateway(plan, grants)) as handle:
             assert handle.backend is None
             if mode == "early":
                 async with aclosing(handle.stream("stop")) as stream:

@@ -59,8 +59,8 @@ async def decode_chat(stream, *, provider, allowed_names=None):
         if allowed_names is not None and item['name'] not in allowed_names:
             raise ModelProtocolError('Model requested unavailable tool', reason='unavailable_tool', tool_name=item['name'])
         try:
-            arguments = json.loads(item['arguments'] or '{}',
-                parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
+            from forge_core.protocol import strict_loads
+            arguments = strict_loads(item['arguments'] or '{}')
             if not isinstance(arguments, dict):
                 raise ValueError('Arguments must be an object')
         except (TypeError, ValueError) as error:

@@ -12,6 +12,14 @@ FORBIDDEN = {
 }
 
 
+# Only a selected adapter may import its own optional transport.
+ADAPTERS = {
+    "models/providers/openai.py": {"openai", "httpx"},
+    "models/providers/anthropic.py": {"anthropic", "httpx"},
+    "models/providers/gemini.py": {"httpx"},
+}
+
+
 def dynamic_loaders(tree: ast.Module) -> set[str]:
     names = {"__import__", "import_module"}
     for node in ast.walk(tree):
@@ -55,7 +63,8 @@ def violations(package: Path) -> list[str]:
             else:
                 continue
             for module in imports:
-                if module.partition(".")[0] in FORBIDDEN:
+                root = module.partition(".")[0]
+                if root in FORBIDDEN and (root not in ADAPTERS.get(name, ()) or isinstance(node, ast.Call)):
                     errors.append(f"{name}:{node.lineno}: forbidden dependency {module}")
     return errors
 

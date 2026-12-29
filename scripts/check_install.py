@@ -52,6 +52,18 @@ def check_record(archive):
         raise ValueError(f"Incomplete RECORD: {sorted(expected - seen)}")
 
 
+def check_metadata(metadata):
+    extras = PROJECT["optional-dependencies"]
+    expected = [*PROJECT["dependencies"], *(
+        f"{spec} ; extra == '{name}'" for name, specs in extras.items() for spec in specs
+    )]
+    if (metadata.get_all("Name") != ["forge-core"] or
+            metadata.get_all("Version") != [VERSION] or
+            sorted(metadata.get_all("Provides-Extra", [])) != sorted(extras) or
+            sorted(metadata.get_all("Requires-Dist", [])) != sorted(expected)):
+        raise ValueError("Unexpected distribution metadata or runtime dependencies")
+
+
 def describe(wheel: Path, commit: str) -> dict[str, str]:
     if wheel.name != FILENAME or wheel.is_symlink():
         raise ValueError(f"Expected a regular file named {FILENAME}")
@@ -59,10 +71,7 @@ def describe(wheel: Path, commit: str) -> dict[str, str]:
         check_members(archive.namelist())
         check_record(archive)
         metadata = BytesParser().parsebytes(archive.read(f"{DIST_INFO}/METADATA"))
-        if (metadata.get_all("Name") != ["forge-core"] or
-                metadata.get_all("Version") != [VERSION] or
-                sorted(metadata.get_all("Requires-Dist", [])) != sorted(PROJECT["dependencies"])):
-            raise ValueError("Unexpected distribution metadata or runtime dependencies")
+        check_metadata(metadata)
         if archive.read(f"{DIST_INFO}/licenses/LICENSE") != (ROOT / "LICENSE").read_bytes():
             raise ValueError("License mismatch")
         for module in PACKAGE_FILES:

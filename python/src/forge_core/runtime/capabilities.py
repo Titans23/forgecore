@@ -7,6 +7,7 @@ class ModelCapabilities:
     model_input_modalities: tuple[str, ...] | None = None
     context_window: int | None = None
     max_output_tokens: int | None = None
+    supports_tools: bool = True
 
     @property
     def accepts_images(self) -> bool:

@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import aclosing
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
 import re
 
+from forge_core.events import event_dict as event_dict
 from forge_core.agents import AgentDefinition
 from forge_core.messages import UserInput
 from forge_core.observability.sanitize import sanitize
@@ -83,18 +84,6 @@ class _Composition:
         )
 
 
-def event_dict(event):
-    """Versioned, JSON-compatible event; opaque provider continuations stay private."""
-    from forge_core.runtime.state import ModelProviderState
-    if isinstance(event, ModelProviderState):
-        return {'schema_version': 'forge.harness.event.v1', 'type': 'ModelProviderState',
-            'payload': {'provider': event.provider}}
-    if not is_dataclass(event):
-        raise TypeError('Expected a Harness event')
-    return {'schema_version': 'forge.harness.event.v1', 'type': type(event).__name__,
-        'payload': sanitize(asdict(event))}
-
-
 class HarnessSession:
     """One session, sequential turns, consumer-owned streaming and explicit cancellation."""
     def __init__(self, conversation, journal, backend, recorder):
@@ -115,10 +104,10 @@ class HarnessSession:
         return self.conversation.session_journal or self._journal
 
     @classmethod
-    async def open(cls, options: SessionOptions, *, model_client_factory=None, authorizer=None,
+    async def open(cls, options: SessionOptions, *, model_client_factory=None, provider_config=None, authorizer=None,
                    trajectory_recorder=None, continue_session=False, resume_identifier=None,
                    fork_session=False, model_override=None, defer_new_session=False, convert_history=None):
-        if not callable(model_client_factory):
+        if not callable(model_client_factory) and provider_config is None:
             raise ValueError("A model_client_factory is required")
         scope = _private_path(options.data_root, "agents", options.agent.name)
         project = _private_path(options.data_root, "projects", project_storage_key(scope))
@@ -128,10 +117,16 @@ class HarnessSession:
         host = None
         if options.agent.plugins:
             host = await PluginHost(data_root=options.data_root, capability_mapper=_capability).load(options.agent.plugins)
-            if host.providers:
+            if host.providers and provider_config is None:
                 error = ValueError("Model provider plugins require a host model registry")
                 error.plugin_cleanup = await host.close()
                 raise error
+        if provider_config is not None and model_client_factory is None:
+            from forge_core.models import ProviderRegistry
+
+            def model_client_factory():
+                providers = ProviderRegistry(host.providers if host else None)
+                return providers.create(provider_config)
         conversation, journal, _ = await open_runtime(
             scope, data_root=options.data_root, agent=options.agent,
             model_client_factory=model_client_factory, plugin_host=host,

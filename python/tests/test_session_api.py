@@ -214,3 +214,61 @@ def test_async_factory_is_not_a_streaming_client(tmp_path):
 
     with pytest.raises(TypeError, match="synchronous"):
         asyncio.run(HarnessSession.open(SessionOptions(tmp_path), model_client_factory=unsupported))
+
+
+@pytest.mark.parametrize("mode", ["incomplete", "invalid", "failed", "after-terminal"])
+def test_unsafe_tool_response_does_not_execute(tmp_path, mode):
+    plugin = tmp_path / "p"
+    plugin.mkdir()
+    (plugin / "forge-plugin.json").write_text('{"id":"look","api_version":1}')
+    (plugin / "plugin.py").write_text("""
+def activate(ctx, config):
+    calls = []
+    ctx.register_service('calls', calls)
+    ctx.register_tool('lookup', 'read', {'type':'object'}, lambda args: calls.append(args) or 'unexpected')
+""")
+    options = SessionOptions(data_root=tmp_path / "data", agent=AgentDefinition(plugins=(PluginSpec(str(plugin), trusted=True),)))
+
+    class Partial:
+        async def stream(self, **kwargs):
+            from forge_core.runtime.state import ModelUsageUpdate, TokenUsage
+            yield ModelUsageUpdate(TokenUsage(1, 2))
+            yield ModelToolCallCompleted(ToolCall(0, "c", "lookup", [] if mode == "invalid" else {}))
+            if mode != "incomplete":
+                yield ModelResponseCompleted("failed" if mode == "failed" else "tool_use")
+            if mode == "after-terminal":
+                yield ModelTextDelta("late")
+
+    async def run():
+        async with await HarnessSession.open(options, model_client_factory=Partial) as h:
+            result = await h.run("lookup")
+            assert result.status == "failed" and not h.service("calls")
+            assert "tool_started" not in [row["type"] for row in journal_events(h.journal.path)]
+    asyncio.run(run())
+
+
+def test_explicit_provider_plugin_is_local_to_the_session(tmp_path):
+    from forge_core.models import ProviderConfig, ProviderError
+    plugin = tmp_path / "p"
+    plugin.mkdir()
+    (plugin / "forge-plugin.json").write_text('{"id":"local","api_version":1}')
+    (plugin / "plugin.py").write_text("""
+from forge_core.events import ModelTextDelta, ModelResponseCompleted
+class Demo:
+    async def stream(self, **kwargs):
+        yield ModelTextDelta('private')
+        yield ModelResponseCompleted('end_turn')
+def activate(ctx, config):
+    ctx.register_provider('local', lambda config, **kwargs: Demo())
+""")
+    options = SessionOptions(data_root=tmp_path / "private", agent=AgentDefinition(plugins=(PluginSpec(str(plugin), trusted=True),)))
+    config = ProviderConfig("local", "x", "fixture", "https://offline.invalid")
+
+    async def run():
+        async with await HarnessSession.open(options, provider_config=config) as h:
+            assert (await h.run("hi")).text == "private"
+        async with await HarnessSession.open(options, provider_config=config, model_client_factory=ScriptedModel) as h:
+            assert (await h.run("hi")).text == "ok"
+        with pytest.raises(ProviderError, match="not registered"):
+            await HarnessSession.open(SessionOptions(data_root=tmp_path / "other"), provider_config=config)
+    asyncio.run(run())

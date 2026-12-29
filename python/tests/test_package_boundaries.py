@@ -34,3 +34,20 @@ def test_runtime_dependency_boundary():
     assert PROJECT["name"] == "forge-core"
     assert set(PROJECT["dependencies"]) == {"jsonschema==4.26.0", "referencing>=0.37,<1"}
     assert all(item.startswith(("forge_core/", "forge_core-")) for item in expected_members())
+
+
+def test_optional_providers_are_scoped_to_their_transport(tmp_path):
+    assert PROJECT["optional-dependencies"] == {
+        "anthropic": ["anthropic>=0.116,<0.117", "httpx>=0.28,<1"],
+        "openai": ["openai>=2.53,<3", "httpx>=0.28,<1"],
+        "gemini": ["httpx>=0.28,<1"],
+    }
+    folder = tmp_path / "models/providers"
+    folder.mkdir(parents=True)
+    (folder / "openai.py").write_text("import openai, httpx")
+    assert not check_boundaries.violations(tmp_path)
+    for name in ("openai", "anthropic", "httpx"):
+        (tmp_path / "other.py").write_text("import " + name)
+        assert len(check_boundaries.violations(tmp_path)) == 1
+    (folder / "gemini.py").write_text("import anthropic")
+    assert len(check_boundaries.violations(tmp_path)) == 2

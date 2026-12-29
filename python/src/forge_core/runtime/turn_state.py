@@ -13,7 +13,8 @@ from typing import Any, Literal
 from collections.abc import Callable
 from contextvars import ContextVar
 
-from forge_core.runtime.state import TokenUsage, ToolCall, VerificationEvidence
+from forge_core.events.model import TokenUsage, ToolCall
+from forge_core.events.conversation import VerificationEvidence
 from forge_core.tool_types import ToolResult
 
 

@@ -17,7 +17,7 @@ from forge_core.plugins import PluginHost
 from forge_core.runtime.children import NeutralChildren
 from forge_core.runtime.factory import open_runtime
 from forge_core.runtime.ports import RuntimeParts
-from forge_core.runtime.state import TurnCompleted, TurnResult
+from forge_core.events.conversation import TurnCompleted, TurnResult
 from forge_core.tools.registry import ToolRegistry
 from forge_core.sessions.store import project_storage_key
 

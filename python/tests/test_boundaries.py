@@ -5,6 +5,8 @@ import check_boundaries
 
 @pytest.mark.parametrize(("source", "line"), [
     ("import os, forge.api", 1),
+    ("from forge_core.runtime.state import ModelClient", 1),
+    ("from forge_core.runtime.capabilities import ModelCapabilities", 1),
     ("def f(): import forge.api", 1),
     ("if TYPE_CHECKING:\n    from forge import api", 2),
     ("import importlib as il\nil.import_module('forge.tools')", 2),

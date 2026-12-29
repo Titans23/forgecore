@@ -15,7 +15,7 @@ from forge_core.hooks import HookEvent, HookOutcome
 from forge_core.permissions.policy import Authorizer
 from forge_core.permissions.context import ToolApprovalContext, tool_approval_context
 from forge_core.runtime.ports import ApprovedCall, EffectHandler, EffectLease, RegistryEffects, select_effect
-from forge_core.runtime.state import ToolCall
+from forge_core.events.model import ToolCall
 from forge_core.runtime.turn_state import (
     ExecutionRecord,
     ExecutionStatus,

@@ -1,7 +1,7 @@
 """Host-scoped factories. No imports of optional dependencies at discovery time."""
-from forge_core.runtime.capabilities import ModelCapabilities
+from forge_core.models.capabilities import ModelCapabilities
 from .client import Binding
-from .gateway import ProviderError
+from .errors import ProviderError
 
 BUILTINS = ('anthropic', 'openai_responses', 'openai_chat', 'deepseek', 'gemini')
 

@@ -12,8 +12,11 @@ from dataclasses import asdict
 from hashlib import sha256
 import asyncio
 
-from forge_core.runtime.state import (ModelProtocolError, ModelUsageUpdate, ModelRetryScheduled, ModelTextDelta, ModelReasoningDelta, ModelProviderState,
-    ModelToolCallStarted, ModelToolCallArgumentsDelta, ModelToolCallCompleted, ModelResponseCompleted)
+from forge_core.models.errors import ModelProtocolError
+from forge_core.events.model import (
+    ModelUsageUpdate, ModelRetryScheduled, ModelTextDelta, ModelReasoningDelta, ModelProviderState,
+    ModelToolCallStarted, ModelToolCallArgumentsDelta, ModelToolCallCompleted, ModelResponseCompleted,
+)
 from forge_core.runtime.turn_state import TurnState
 from forge_core.runtime.request_snapshot import RequestSnapshot
 

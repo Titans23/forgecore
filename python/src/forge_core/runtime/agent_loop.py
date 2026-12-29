@@ -12,12 +12,13 @@ from forge_core.hooks import HookEvent, HookOutcome
 from forge_core.messages import UserInput, input_text, normalize_input
 from forge_core.observability.recorder import JournalRecorder
 from forge_core.permissions.policy import SessionPolicy
-from forge_core.runtime.capabilities import ModelCapabilities
+from forge_core.models.capabilities import ModelCapabilities
 from forge_core.runtime.executor import ToolExecutor
 from forge_core.runtime.policy import NeutralPolicy
-from forge_core.runtime.state import (
-    ConversationEvent, ModelClient, ToolExecutionStarted, ToolExecutionCompleted, TurnCompleted,
+from forge_core.events.conversation import (
+    ConversationEvent, ToolExecutionStarted, ToolExecutionCompleted, TurnCompleted,
 )
+from forge_core.models.client import ModelClient
 from forge_core.runtime.turn_state import execution_status_for_result
 from forge_core.sessions.inbox import SessionInbox
 

@@ -12,12 +12,7 @@ from pathlib import Path
 from contextlib import aclosing
 from typing import Any
 
-from forge_core.runtime.state import (
-    ModelTextDelta,
-    ModelToolCallCompleted,
-    ModelUsageUpdate,
-    TokenUsage,
-)
+from forge_core.events.model import ModelTextDelta, ModelToolCallCompleted, ModelUsageUpdate, TokenUsage
 
 
 @dataclass(frozen=True, slots=True)

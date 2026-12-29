@@ -13,11 +13,10 @@ from forge_core.models.gateway import ProviderClient
 from openai import AsyncOpenAI, APIConnectionError, APIStatusError, APITimeoutError
 
 from forge_core.models.client import ProviderConfig
-from forge_core.runtime.state import (
-    ModelCallError, ModelProtocolError, ModelOutputTruncatedError,
+from forge_core.models.errors import ModelCallError, ModelProtocolError, ModelOutputTruncatedError
+from forge_core.events.model import (
     ModelTextDelta, ModelReasoningDelta, ModelToolCallStarted, ModelToolCallArgumentsDelta,
-    ModelToolCallCompleted, ModelUsageUpdate, ModelResponseCompleted,
-    ModelProviderState, ToolCall,
+    ModelToolCallCompleted, ModelUsageUpdate, ModelResponseCompleted, ModelProviderState, ToolCall,
 )
 
 
@@ -30,7 +29,7 @@ def _text(value):
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
-from forge_core.runtime.chat_stream import chat_messages as chat_messages
+from forge_core.models.providers.chat_stream import chat_messages as chat_messages
 
 
 def responses_input(messages):
@@ -79,7 +78,7 @@ class NativeModelClient(ProviderClient):
 
     @property
     def capabilities(self):
-        from forge_core.runtime.capabilities import ModelCapabilities
+        from forge_core.models.capabilities import ModelCapabilities
         return ModelCapabilities(image_transport=self.provider in {'openai_responses', 'openai_chat'},
             model_input_modalities=self.input_modalities,
             context_window=self.context_window, max_output_tokens=self.max_tokens)
@@ -119,11 +118,15 @@ class NativeModelClient(ProviderClient):
         if self.provider in {'deepseek', 'openai_chat'}:
             args = dict(model=self.model, messages=chat_messages(messages, system, deepseek=self.provider == 'deepseek'),
                         stream=True, stream_options={'include_usage': True})
-            args['max_tokens' if self.provider == 'deepseek' else self.chat_token_field] = output_tokens
+            if self.provider == 'deepseek':
+                from .deepseek import request_options
+                args.update(request_options(output_tokens, self.reasoning_effort))
+            else:
+                args[self.chat_token_field] = output_tokens
+                if self.reasoning_effort:
+                    args['extra_body'] = {'reasoning_effort': self.reasoning_effort}
             if definitions:
                 args['tools'] = [{'type': 'function', 'function': item} for item in definitions]
-            if self.reasoning_effort:
-                args['extra_body'] = {'reasoning_effort': self.reasoning_effort}
         else:
             args = dict(model=self.model, input=responses_input(messages), stream=True, store=False,
                         max_output_tokens=output_tokens, include=['reasoning.encrypted_content'])
@@ -163,7 +166,7 @@ class NativeModelClient(ProviderClient):
             retryable=retryable and not emitted, api_key=getattr(self._client, 'api_key', None))
 
     async def _chat(self, arguments):
-        from forge_core.runtime.chat_stream import chat_response
+        from forge_core.models.providers.chat_stream import chat_response
         from contextlib import aclosing
         async with aclosing(chat_response(self._client, arguments, provider=self.provider)) as stream:
             async for event in stream:

@@ -8,7 +8,8 @@ from typing import Any, Protocol
 from pathlib import Path
 
 from forge_core.permissions.policy import Authorizer, PermissionDecision, PermissionRequest
-from forge_core.runtime.state import CompletionReport, ToolCall
+from forge_core.events.conversation import CompletionReport
+from forge_core.events.model import ToolCall
 from forge_core.runtime.turn_state import TurnState
 from forge_core.tool_types import ToolResult
 from forge_core.tools.registry import ToolEffect, ToolRegistry

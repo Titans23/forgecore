@@ -2,34 +2,18 @@
 import asyncio
 from contextlib import aclosing, nullcontext
 
-from forge_core.runtime.model_observation import request_observer, request_target
-from forge_core.runtime.state import (
-    ModelCallError, ModelProtocolError, ModelProviderState, ModelResponseCompleted, ModelRetryScheduled, ModelUsageUpdate,
+from forge_core.models.errors import ModelCallError, ModelProtocolError
+from forge_core.events.model import (
+    ModelProviderState, ModelResponseCompleted, ModelRetryScheduled, ModelUsageUpdate,
 )
-from .client import ModelTarget
+from .api import ModelTarget
+from .errors import ProviderError as ProviderError
+from .routing import contains_images, eligible_targets
 from .retry import retry_delay
 
 
-class ProviderError(ModelCallError):
-    def __init__(self, reason, message):
-        super().__init__(reason, message, retryable=False)
-
-
-def _images(items):
-    return isinstance(items, list) and any(isinstance(item, dict) and (
-        item.get('type') == 'image' or _images(item.get('content'))) for item in items)
-
-
-def _compatible(caps, req, images, tools):
-    window = req.context_tokens + req.output_tokens
-    return ((not (images or req.images) or caps.accepts_images)
-            and (not (tools or req.tools) or caps.supports_tools)
-            and (not window or caps.context_window is not None and window <= caps.context_window)
-            and (not req.output_tokens or caps.max_output_tokens is not None
-                 and req.output_tokens <= caps.max_output_tokens))
-
-
 def _begin(target):
+    from forge_core.runtime.model_observation import request_observer, request_target
     observer = request_observer.get()
     if observer:
         token = request_target.set((target.provider, target.model))
@@ -143,27 +127,11 @@ class ModelGateway:
         self._plan, self._grants = plan, dict(grants)
         self._limiter, self._clients = limiter, {}
         self._closed = False
-        self._primary = self._eligible(False, False)[0]
+        self._primary = eligible_targets(plan, self._grants)[0]
         self.provider, self.model = self._primary.provider, self._primary.model
         self.capabilities = self._grants[self._primary].capabilities
         self.context_window = self.capabilities.context_window
         self.max_tokens = self.capabilities.max_output_tokens
-
-    def _eligible(self, images, tools):
-        result = []
-        for target in self._plan.candidates:
-            grant = self._grants.get(target)
-            if grant is None:
-                raise ProviderError('model_not_authorized', 'No host grant for this candidate')
-            if _compatible(grant.capabilities, self._plan.requirements, images, tools):
-                result.append(target)
-                if not self._plan.fallback_on:
-                    break
-            elif 'incompatible' not in self._plan.fallback_on:
-                break
-        if not result:
-            raise ProviderError('no_compatible_model', 'No authorized model meets the request requirements')
-        return result
 
     def _get(self, target):
         if self._closed:
@@ -177,7 +145,7 @@ class ModelGateway:
         return client
 
     async def stream(self, messages, tools=None, system=None):
-        targets = self._eligible(_images(messages), bool(tools))
+        targets = eligible_targets(self._plan, self._grants, images=contains_images(messages), tools=bool(tools))
         routes = [(t, lambda t=t: self._get(t)) for t in targets]
         if targets[0] != self._plan.candidates[0]:
             messages = [{k: v for k, v in m.items() if k != 'provider_state'} for m in messages]

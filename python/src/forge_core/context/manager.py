@@ -19,7 +19,7 @@ from forge_core.context.compactor import (
     summarize_history,
     atomic_message_units,
 )
-from forge_core.runtime.state import TokenUsage
+from forge_core.events.model import TokenUsage
 from forge_core.runtime.turn_state import add_usage
 
 

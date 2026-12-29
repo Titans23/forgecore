@@ -5,7 +5,7 @@ import asyncio
 from dataclasses import dataclass
 
 from forge_core.runtime.executor import DispatchedExecution, ExecutionOutcome, PreparedExecution
-from forge_core.runtime.state import ToolExecutionQueued, ToolExecutionReady, ToolExecutionStarted
+from forge_core.events.conversation import ToolExecutionQueued, ToolExecutionReady, ToolExecutionStarted
 from forge_core.tool_types import ToolResult
 
 

@@ -1,0 +1,155 @@
+"""Provider-neutral model stream and its immutable values."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class TokenUsage:
+    '''Token counts reported by one model request.'''
+
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            'input_tokens',
+            'output_tokens',
+            'cache_creation_input_tokens',
+            'cache_read_input_tokens',
+        ):
+            if getattr(self, field_name) < 0:
+                raise ValueError(f'{field_name} must not be negative')
+
+    @property
+    def total_input_tokens(self) -> int:
+        '''Return regular, cache-write, and cache-read input tokens.'''
+        return (
+            self.input_tokens
+            + self.cache_creation_input_tokens
+            + self.cache_read_input_tokens
+        )
+
+    @property
+    def total_tokens(self) -> int:
+        '''Return all input and output tokens processed for the request.'''
+        return self.total_input_tokens + self.output_tokens
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    '''One validated tool request produced by the model.'''
+
+    index: int
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(hash=False)
+
+    def __post_init__(self) -> None:
+        if self.index < 0:
+            raise ValueError('index must not be negative')
+        if not self.id:
+            raise ValueError('id must not be empty')
+        if not self.name:
+            raise ValueError('name must not be empty')
+
+
+@dataclass(frozen=True, slots=True)
+class ModelTextDelta:
+    '''One text fragment emitted by a streaming model response.'''
+
+    text: str
+    index: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ModelReasoningDelta:
+    '''Provider-supplied readable reasoning/summary, never opaque continuation data.'''
+
+    text: str
+    index: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ModelStreamCompleted:
+    '''A single model response completed with optional timing metadata.'''
+
+    duration_seconds: float | None = None
+    provider_usage: TokenUsage | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ModelToolCallStarted:
+    '''A model started streaming one tool request.'''
+
+    index: int
+    id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class ModelToolCallArgumentsDelta:
+    '''One partial JSON fragment for a streaming tool request.'''
+
+    index: int
+    partial_json: str
+
+
+@dataclass(frozen=True, slots=True)
+class ModelToolCallCompleted:
+    '''A tool request has complete, validated JSON arguments.'''
+
+    tool_call: ToolCall
+
+
+@dataclass(frozen=True, slots=True)
+class ModelUsageUpdate:
+    '''Latest request usage plus cumulative usage for the current turn.'''
+
+    usage: TokenUsage
+    request_usage: TokenUsage | None = None
+    model_calls: int = 1
+    raw_usage: dict[str, Any] | None = None
+    provider_request_id: str | None = None
+    returned_model: str | None = None
+    usage_is_final: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ModelResponseCompleted:
+    '''Provider-level completion metadata for one streamed response.'''
+
+    stop_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ModelProviderState:
+    '''Opaque continuation data; only the owning adapter interprets it.'''
+
+    provider: str
+    data: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ModelRetryScheduled:
+    '''A transient provider failure will be retried after a delay.'''
+
+    attempt: int
+    reason: str
+    delay_seconds: float
+
+
+type ModelStreamEvent = (
+    ModelProviderState |
+    ModelTextDelta
+    | ModelReasoningDelta
+    | ModelToolCallStarted
+    | ModelToolCallArgumentsDelta
+    | ModelToolCallCompleted
+    | ModelUsageUpdate
+    | ModelResponseCompleted
+    | ModelRetryScheduled
+)

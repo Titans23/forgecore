@@ -6,7 +6,7 @@ from contextlib import nullcontext
 from copy import copy
 
 from forge_core.runtime.ports import CompletionDecision, ContextDelta, TurnContext
-from forge_core.runtime.state import CompletionReport
+from forge_core.events.conversation import CompletionReport
 
 
 class NeutralPolicy:

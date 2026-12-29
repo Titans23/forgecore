@@ -5,7 +5,7 @@ from hashlib import sha256
 from time import monotonic
 from weakref import WeakValueDictionary
 
-from forge_core.runtime.state import ModelCallError
+from forge_core.models.errors import ModelCallError
 
 
 @dataclass

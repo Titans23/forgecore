@@ -71,7 +71,7 @@ def normalize_usage(provider,raw):
 
 
 def token_usage(provider,raw):
-    from forge_core.runtime.state import TokenUsage
+    from forge_core.events.model import TokenUsage
     value=normalize_usage(provider,raw)
     return TokenUsage(value['uncached_input_tokens'],value['output_tokens'],value['cache_write_tokens'],value['cache_read_tokens'])
 

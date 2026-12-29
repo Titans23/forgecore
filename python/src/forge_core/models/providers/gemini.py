@@ -11,10 +11,12 @@ import httpx
 from forge_core.models.errors import provider_failure
 from forge_core.models.gateway import ProviderClient
 
-from forge_core.runtime.capabilities import ModelCapabilities
-from forge_core.runtime.state import (ModelCallError, ModelProtocolError, ModelOutputTruncatedError,
+from forge_core.models.capabilities import ModelCapabilities
+from forge_core.models.errors import ModelCallError, ModelProtocolError, ModelOutputTruncatedError
+from forge_core.events.model import (
     ModelTextDelta, ModelReasoningDelta, ModelToolCallStarted, ModelToolCallCompleted, ModelUsageUpdate,
-    ModelProviderState, ModelResponseCompleted, ToolCall)
+    ModelProviderState, ModelResponseCompleted, ToolCall,
+)
 
 
 class GeminiModelClient(ProviderClient):

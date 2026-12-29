@@ -6,6 +6,7 @@ import sys
 
 
 PACKAGE = Path(__file__).resolve().parents[1] / "python/src/forge_core"
+COMPATIBILITY = {"forge_core.runtime.state", "forge_core.runtime.chat_stream", "forge_core.runtime.capabilities"}
 FORBIDDEN = {
     "forge", "benchmark", "evals", "serviceflow", "anthropic", "openai",
     "httpx", "typer", "rich", "prompt_toolkit", "yaml", "mcp",
@@ -63,6 +64,8 @@ def violations(package: Path) -> list[str]:
             else:
                 continue
             for module in imports:
+                if module in COMPATIBILITY:
+                    errors.append(f"{name}:{node.lineno}: internal use of compatibility path {module}")
                 root = module.partition(".")[0]
                 if root in FORBIDDEN and (root not in ADAPTERS.get(name, ()) or isinstance(node, ast.Call)):
                     errors.append(f"{name}:{node.lineno}: forbidden dependency {module}")

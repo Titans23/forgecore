@@ -217,3 +217,28 @@ def test_event_identity_and_portable_values():
     assert 'hidden' not in payload and '0x' not in payload
     with pytest.raises(TypeError):
         event_dict(ProviderConfig('local', 'x', 'key', 'https://test.invalid'))
+
+
+def test_public_owners_and_legacy_imports():
+    from forge_core import events
+    from forge_core.events import model, conversation
+    from forge_core.models import api, client, capabilities, errors
+    from forge_core.models.providers import chat_stream, deepseek
+    from forge_core.runtime import state, chat_stream as legacy_chat, capabilities as legacy_caps
+
+    for owner, name in ((model, 'ModelTextDelta'), (model, 'ModelStreamEvent'),
+                        (conversation, 'TurnCompleted'), (conversation, 'ConversationEvent')):
+        value = getattr(owner, name)
+        assert value is getattr(events, name) is getattr(state, name)
+        assert value.__module__ == owner.__name__
+    assert state.ModelClient is client.ModelClient
+    assert state.ModelClient.__module__ == client.__name__
+    assert client.ModelPlan is api.ModelPlan and api.ModelPlan.__module__ == api.__name__
+    assert state.ModelProtocolError is errors.ModelProtocolError
+    assert legacy_caps.ModelCapabilities is capabilities.ModelCapabilities
+    assert legacy_chat.chat_messages is chat_stream.chat_messages
+    history = [{'role': 'assistant', 'content': 'ok', 'provider_state': {
+        'provider': 'deepseek', 'data': {'reasoning_content': 'private'}}}]
+    assert chat_stream.chat_messages(history)[0]['reasoning_content'] == 'private'
+    assert 'reasoning_content' not in chat_stream.chat_messages(history, deepseek=False)[0]
+    assert deepseek.request_options(17, 'high') == {'max_tokens': 17, 'extra_body': {'reasoning_effort': 'high'}}

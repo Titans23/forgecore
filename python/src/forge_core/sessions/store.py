@@ -15,7 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from forge_core import __version__
-from forge_core.runtime.state import TurnResult, VerificationEvidence
+from forge_core.events.conversation import TurnResult, VerificationEvidence
 from forge_core.storage_paths import private_storage_path
 from .codec import DomainCodec, NeutralCodec, UnsupportedTask
 from .errors import (

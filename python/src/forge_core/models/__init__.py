@@ -1,10 +1,12 @@
 """Unified model API. SDKs are imported only when a transport is selected."""
-from .client import Binding, ModelClient, ModelPlan, ModelRequest, ModelStrategy, ModelTarget, ProviderConfig, Requirements
-from .gateway import ModelGateway, ProviderError
+from .client import Binding, ModelClient, ProviderConfig
+from .api import ModelPlan, ModelRequest, ModelStrategy, ModelTarget, Requirements
+from .gateway import ModelGateway
+from .errors import ProviderError
 from .rate_limit import RequestLimiter
 from .registry import ProviderRegistry
-from forge_core.runtime.capabilities import ModelCapabilities
-from forge_core.runtime.state import ModelCallError, ModelProtocolError
+from forge_core.models.capabilities import ModelCapabilities
+from forge_core.models.errors import ModelCallError, ModelProtocolError
 
 __all__ = [
     'Binding', 'ModelCapabilities', 'ModelClient', 'ModelGateway', 'ModelPlan', 'ModelRequest',

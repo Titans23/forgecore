@@ -12,6 +12,13 @@ DIST_INFO = f"forge_core-{VERSION}.dist-info"
 
 
 PACKAGE_FILES = {
+    "forge_core/models/api.py",
+    "forge_core/models/capabilities.py",
+    "forge_core/models/routing.py",
+    "forge_core/models/providers/chat_stream.py",
+    "forge_core/models/providers/deepseek.py",
+    "forge_core/events/model.py",
+    "forge_core/events/conversation.py",
     "forge_core/models/registry.py",
     "forge_core/models/rate_limit.py",
     "forge_core/models/health.py",

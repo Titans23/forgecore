@@ -9,7 +9,8 @@ Journal 沿用 v2，状态、写入头和工具去重都来自同一有效分支
 领域任务由宿主的 `DomainCodec` 编解码并重放。宿主可提供 `task_id`、`changed_paths` 和 `summary`
 投影历史信息。原始日志无需批量改写。
 内核不得导入 ForgeCode、评测框架、下游应用或终端库。只有 models/providers 的三个可选适配器可导入各自声明的传输库。
-基础依赖、可选依赖及 wheel 文件表分开校验。模型事件和会话事件在 runtime.state 定义，由 events 统一导出。
+基础依赖、可选依赖及 wheel 文件表分开校验。模型事件在 `events/model.py`、会话事件在 `events/conversation.py` 定义。`events` 提供公共投影，`runtime.state` 只保留兼容导入。
+`models/client.py` 定义客户端，`models/api.py` 定义策略请求和计划，`models/routing.py` 结合 `models/capabilities.py` 校验候选。DeepSeek 的推理续传和参数差异独立，Chat 流解析与 OpenAI 共用。
 应用产生工作区、验证和审批事实。观测器按逻辑调用与实际尝试分别记录，包含失败和取消，公开投影省略私有续传数据。
 新旧入口使用相同事件类型。已持久化事件仍按原契约版本读取，界面和导出不触发重放执行。
 `scripts/check_boundaries.py` 遍历包内所有 Python 文件，包括函数和类型检查分支。

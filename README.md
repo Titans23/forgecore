@@ -11,7 +11,7 @@ uv sync --project python --locked --no-dev
 uv run --project python --no-sync python -c "import forge_core; print(forge_core.__version__)"
 ```
 
-已有可信 wheel 时，也可以在独立虚拟环境中用 `uv pip install /path/to/forge_core-0.1.3-py3-none-any.whl` 安装。下游若固定了摘要，须使用与锁匹配的原始文件。源码版本、wheel 和 GitHub Release 是不同的交付状态。
+已有可信 wheel 时，也可以在独立虚拟环境中用 `uv pip install /path/to/forge_core-0.1.4-py3-none-any.whl` 安装。下游若固定了摘要，须使用与锁匹配的原始文件。源码版本、wheel 和 GitHub Release 是不同的交付状态。
 
 ## 离线对话
 

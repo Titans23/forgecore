@@ -50,7 +50,11 @@ def test_wheel_needs_exactly_one_copy_of_each_file():
 
 def test_distribution_license_matches_repository():
     root = Path(__file__).resolve().parents[2]
-    assert (root / "python/LICENSE").read_bytes() == (root / "LICENSE").read_bytes()
+    license_text = (root / "python/LICENSE").read_bytes()
+    assert license_text == (root / "LICENSE").read_bytes()
+    assert b"Copyright (c) 2026 ForgeCode contributors" in license_text
+    assert b"Copyright (c) 2026 DeepSeek" in license_text
+    assert license_text.count(b"Permission is hereby granted") == 2
 
 
 def test_shared_types_are_visible_to_type_checkers():

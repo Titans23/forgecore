@@ -73,7 +73,7 @@ CI 只在构建作业生成候选，单独传递摘要。Linux 和 Windows 下�
 
 [来源表](origins.csv) 的原始摘要用于核对首次迁移。上游参考单独记录，不改变这些历史摘要。
 
-- ForgeCode 的 `8a2dc4b` 采用了 [DeepSeek Harness 的工具结果裁剪策略](https://github.com/deepseek-ai/deepseek-harness/tree/f3803c96974ad4a94195fb97e5c637e9c2a3afe3/packages/compaction/compaction-tool-result-pruner)。`5162d4a` 将该实现迁入 ForgeCore。0.1.3 保持原有裁剪算法，随源码及 wheel 提供[上游许可](../python/THIRD_PARTY_NOTICES.md)。
+- ForgeCode 的 `8a2dc4b` 采用了 [DeepSeek Harness 的工具结果裁剪策略](https://github.com/deepseek-ai/deepseek-harness/tree/f3803c96974ad4a94195fb97e5c637e9c2a3afe3/packages/compaction/compaction-tool-result-pruner)。`5162d4a` 将该实现迁入 ForgeCore。0.1.3 保持原有裁剪算法，随源码及 wheel 提供[上游许可](../python/LICENSE)。
 - ForgeCode 的 `ee4d548` 参考了 [Pi 的预留与近期历史参数](https://github.com/earendil-works/pi/blob/e65b3b88c08412bb8ffbd21fb5dc5756064a6e5a/packages/coding-agent/src/core/compaction/compaction.ts#L126-L130)。`7fcf3c6` 将预留量调整为 49,152。切分、工具配对及摘要由本项目实现。
 
 <a id="stream-sources"></a>

@@ -17,10 +17,9 @@ def candidate(tmp_path, request):
     with ZipFile(wheel, "w") as archive:
         for module in PACKAGE_FILES:
             archive.write(ROOT / "python/src" / module, module)
-        archive.write(ROOT / "LICENSE", f"{DIST_INFO}/licenses/LICENSE")
-        notice = getattr(request, "param", (ROOT / "python/THIRD_PARTY_NOTICES.md").read_bytes())
+        notice = getattr(request, "param", (ROOT / "python/LICENSE").read_bytes())
         if notice is not None:
-            archive.writestr(f"{DIST_INFO}/licenses/THIRD_PARTY_NOTICES.md", notice)
+            archive.writestr(f"{DIST_INFO}/licenses/LICENSE", notice)
         deps = "".join(f"Requires-Dist: {item}\n" for item in PROJECT["dependencies"])
         for key, specs in PROJECT["optional-dependencies"].items():
             deps += f"Provides-Extra: {key}\n"
@@ -48,7 +47,7 @@ def test_matching_artifact(candidate):
 
 @pytest.mark.parametrize("candidate", [None, b"truncated"], indirect=True)
 def test_missing_or_altered_notice_is_rejected_even_with_consistent_record(candidate):
-    with pytest.raises(ValueError, match="THIRD_PARTY_NOTICES|Third-party notice"):
+    with pytest.raises(ValueError, match="LICENSE|License mismatch"):
         check_install.describe(candidate, "a" * 40)
 
 

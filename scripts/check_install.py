@@ -74,9 +74,6 @@ def describe(wheel: Path, commit: str) -> dict[str, str]:
         check_metadata(metadata)
         if archive.read(f"{DIST_INFO}/licenses/LICENSE") != (ROOT / "LICENSE").read_bytes():
             raise ValueError("License mismatch")
-        notice = "THIRD_PARTY_NOTICES.md"
-        if archive.read(f"{DIST_INFO}/licenses/{notice}") != (ROOT / "python" / notice).read_bytes():
-            raise ValueError("Third-party notice mismatch")
         for module in PACKAGE_FILES:
             if archive.read(module) != (ROOT / "python/src" / module).read_bytes():
                 raise ValueError(f"Source mismatch: {module}")

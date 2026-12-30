@@ -80,7 +80,6 @@ def expected_members() -> set[str]:
         f"{DIST_INFO}/WHEEL",
         f"{DIST_INFO}/RECORD",
         f"{DIST_INFO}/licenses/LICENSE",
-        f"{DIST_INFO}/licenses/THIRD_PARTY_NOTICES.md",
     }
 
 

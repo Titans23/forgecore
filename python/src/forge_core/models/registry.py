@@ -1,16 +1,46 @@
 """Host-scoped factories. No imports of optional dependencies at discovery time."""
+from dataclasses import dataclass
+from types import MappingProxyType
+
 from forge_core.models.capabilities import ModelCapabilities
 from .client import Binding
 from .errors import ProviderError
 
-BUILTINS = ('anthropic', 'openai_responses', 'openai_chat', 'deepseek', 'gemini')
+@dataclass(frozen=True, slots=True)
+class ProviderInfo:
+    label: str
+    endpoint: str
+    extra: str
+    images: bool = True
+
+
+PROVIDERS = MappingProxyType({
+    'anthropic': ProviderInfo('Anthropic', 'https://api.anthropic.com', 'anthropic'),
+    'openai_responses': ProviderInfo('OpenAI Responses', 'https://api.openai.com/v1', 'openai'),
+    'openai_chat': ProviderInfo('OpenAI Chat', 'https://api.openai.com/v1', 'openai'),
+    'deepseek': ProviderInfo('DeepSeek', 'https://api.deepseek.com', 'openai', images=False),
+    'gemini': ProviderInfo('Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'gemini'),
+})
+BUILTINS = tuple(PROVIDERS)
+
+
+def capabilities_for(client):
+    """Prefer the client's declaration. Unknown transports have no inferred image guarantee."""
+    declared = getattr(client, 'capabilities', None)
+    if isinstance(declared, ModelCapabilities):
+        return declared
+    info = PROVIDERS.get(getattr(client, 'provider', None))
+    return ModelCapabilities(image_transport=False if info and not info.images else None,
+                             context_window=getattr(client, 'context_window', None),
+                             max_output_tokens=getattr(client, 'max_tokens', None))
 
 
 class ProviderRegistry:
-    def __init__(self, plugins=None):
+    def __init__(self, plugins=None, *, plugin_capabilities=None):
         self._factories = {}
         self._plugins = plugins if plugins is not None else {}
         self._caps = {}
+        self._plugin_capabilities = plugin_capabilities if plugin_capabilities is not None else {}
         for name, factory in self._plugins.items():
             self._validate(name, factory)
 
@@ -39,7 +69,10 @@ class ProviderRegistry:
             raise ProviderError('unknown_provider', 'Provider is not registered')
         if config.provider in self._caps:
             return self._caps[config.provider]
-        return ModelCapabilities(image_transport=config.provider in BUILTINS and config.provider != 'deepseek',
+        if config.provider in self._plugins and config.provider in self._plugin_capabilities:
+            return self._plugin_capabilities[config.provider]
+        info = PROVIDERS.get(config.provider)
+        return ModelCapabilities(image_transport=bool(info and info.images),
                                  model_input_modalities=config.input_modalities,
                                  context_window=config.context_window, max_output_tokens=config.max_tokens)
 
@@ -62,7 +95,7 @@ class ProviderRegistry:
             if factory is None:
                 raise ProviderError('unknown_provider', 'Provider is not registered')
             return factory(config, max_tokens=max_tokens, max_retries=max_retries)
-        extra = provider if provider in ('gemini', 'anthropic') else 'openai'
+        extra = PROVIDERS[provider].extra
         try:
             if provider == 'anthropic':
                 from .providers.anthropic import AnthropicModelClient

@@ -41,6 +41,13 @@ class Script:
             if self.mode == "wait":
                 self.waiting.set()
                 await asyncio.Event().wait()
+            if self.mode == "calendar":
+                if self.calls == 1:
+                    yield ModelToolCallCompleted(ToolCall(0, "lookup", "agenda", {"day": "mon"}))
+                    yield ModelResponseCompleted("tool_use")
+                    return
+                result = messages[-1]["content"][0]
+                assert result["tool_use_id"] == "lookup" and json.loads(result["content"])["content"] == "lunch"
             if self.mode == "square":
                 if self.calls == 1:
                     assert [tool["name"] for tool in tools] == ["square"]
@@ -75,7 +82,7 @@ async def exercise():
     from forge_core.models import Binding, ModelCapabilities, ModelGateway, ModelRequest, Requirements
     from forge_core.runtime.state import ModelTextDelta, TurnCompleted
     from forge_core.runtime.agent_loop import Conversation
-    from forge_core.sessions.trajectory import journal_events, journal_to_openai, journal_to_atif
+    from forge_core.sessions.trajectory import journal_events, journal_to_openai, journal_to_atif, request_accounting
     assert Delta is ModelTextDelta and Terminal is TurnCompleted
     assert event_bundle()["events"]["context.prepared"]["payload_schema"] == "event.context.prepared"
     direct = Conversation(Script("chat"))
@@ -96,6 +103,36 @@ async def exercise():
         '    ctx.register_tool("square", "square", {"type":"object", "properties":{"n":{"type":"integer"}},'
         ' "required":["n"]}, square)\n')
     data = root / "data"
+    schedule = root / "schedule"
+    schedule.mkdir()
+    (schedule / "forge-plugin.json").write_text('{"id":"schedule","api_version":1}')
+    (schedule / "plugin.py").write_text(
+        'def activate(ctx, config):\n'
+        '    meetings = {"mon": "lunch"}\n'
+        '    def lookup(args): return meetings.pop(args["day"])\n'
+        '    ctx.register_tool("agenda", "agenda", {"type":"object","properties":{"day":{"type":"string"}},'
+        ' "required":["day"]}, lookup)\n')
+    opts = SessionOptions(data_root=data, agent=AgentDefinition(
+        name="personal", plugins=(PluginSpec(str(schedule), trusted=True),)))
+    plan = personal_strategy(ModelRequest("assistant", requirements=Requirements(tools=True)))
+    calendar, replacement = Script("calendar"), Script("chat")
+    replacement.model = "next"
+    grants = {plan.candidates[0]: Binding(lambda: calendar, ModelCapabilities())}
+    async with await HarnessSession.open(opts, model_client_factory=lambda: ModelGateway(plan, grants)) as handle:
+        assert (await handle.run("lookup")).text == "ok"
+        assert (await handle.set_model(model_client_factory=lambda: replacement))["model"] == "next"
+        assert (await handle.run("confirm")).text == "ok"
+        personal = handle.journal.path
+    assert calendar.calls == 2 and replacement.calls == 1 and calendar.closed == replacement.closed == 1
+    fresh = Script("chat")
+    fresh.model = "next"
+    async with await HarnessSession.open(opts, model_client_factory=lambda: fresh,
+                                         resume_identifier=handle.session_id) as reopened:
+        assert len(reopened.conversation.messages) == 6
+    usage = request_accounting(personal)
+    assert usage["observed_requests"] == 3 and usage["observed_tool_calls"] == 1
+    assert fresh.calls == 0 and fresh.closed == 1
+    assert len(list(journal_events(personal, kinds={"model_selected"}))) == 1
     for mode in ("chat", "square", "early", "wait"):
         agent = AgentDefinition(plugins=(PluginSpec(str(plugin), trusted=True),)) if mode == "square" else AgentDefinition()
         opts = SessionOptions(data_root=data, agent=agent)
@@ -147,5 +184,5 @@ if __name__ == "__main__":
         assert util.find_spec(name) is None, name
     print(json.dumps({"standalone": "passed", "package": str(package), "model_requests": 2,
                       "tool_calls": 1, "result": "49", "resumed": True, "cancelled": True,
-                      "early_close": True, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                      "early_close": True, "calendar_switch": True, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
                       "installed": sorted(d.name + "==" + d.version for d in metadata.distributions())}))

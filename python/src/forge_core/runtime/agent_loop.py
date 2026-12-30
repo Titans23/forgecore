@@ -46,6 +46,24 @@ class Conversation:
         max_parallel_tools=10, max_protocol_recoveries=2, max_tool_protocol_recoveries=6,
         max_output_continuations=2,
     ):
+        self.initialize_session(
+            client, tools=tools, registry=registry, system_prompt=system_prompt, permission_manager=permission_manager,
+            initial_messages=initial_messages, session_journal=session_journal, hook_manager=hook_manager,
+            event_recorder=event_recorder, caller_deadline=caller_deadline, max_parallel_tools=max_parallel_tools,
+            max_protocol_recoveries=max_protocol_recoveries, max_tool_protocol_recoveries=max_tool_protocol_recoveries,
+            max_output_continuations=max_output_continuations)
+        self.context = _TurnHistory(self.messages, context_config, artifact_dir=artifact_dir)
+        self.turn_policy = turn_policy if turn_policy is not None else NeutralPolicy(self.completion_checks)
+        self.tool_executor = ToolExecutor(
+            registry, self.permission_manager, handlers=handlers, session_journal=session_journal,
+            hook_runner=self._emit_hook, hook_context_sink=self._queue_hook_context,
+        ) if registry is not None else None
+
+    def initialize_session(self, client, *, tools, registry, system_prompt, permission_manager,
+                           initial_messages, session_journal, hook_manager, event_recorder,
+                           caller_deadline, max_parallel_tools, max_protocol_recoveries,
+                           max_tool_protocol_recoveries, max_output_continuations):
+        """Initialize common state once, before a host binds domain tools."""
         if tools is not None and registry is not None:
             raise ValueError('Pass tools or registry, not both.')
         if type(max_parallel_tools) is not int or max_parallel_tools < 1:
@@ -65,13 +83,14 @@ class Conversation:
         self.caller_deadline = caller_deadline
         self.turn_baseline_handler = None
         self._init_history(initial_messages, session_journal, hook_manager)
-        self.context = _TurnHistory(self.messages, context_config, artifact_dir=artifact_dir)
+        self.retired_model_clients = []
+        self.role_model_clients = {}
         self.completion_checks = {}
-        self.turn_policy = turn_policy if turn_policy is not None else NeutralPolicy(self.completion_checks)
-        self.tool_executor = ToolExecutor(
-            registry, self.permission_manager, handlers=handlers, session_journal=session_journal,
-            hook_runner=self._emit_hook, hook_context_sink=self._queue_hook_context,
-        ) if registry is not None else None
+
+    def role_client(self, role, create):
+        if role not in self.role_model_clients:
+            self.role_model_clients[role] = create()
+        return self.role_model_clients[role]
 
     def _init_history(self, initial_messages, session_journal, hook_manager):
         from copy import deepcopy
@@ -131,7 +150,7 @@ class Conversation:
     async def stream(self, prompt: UserInput, *, input_id=None) -> AsyncIterator[ConversationEvent]:
         '''Compatibility entry point delegated to the turn runner.'''
         prompt = normalize_input(prompt)
-        if self._running or self._close_task is not None:
+        if self._running or self._close_task is not None or getattr(self, '_switching', False):
             raise RuntimeError('Conversation is closed or already running a turn')
         if input_id is not None and not any(item['id'] == input_id and item['content'] == prompt
                                            for item in self.inbox.pending):
@@ -318,7 +337,7 @@ class Conversation:
         pass
 
     def _model_clients(self):
-        return (self.client,)
+        return (self.client, *self.retired_model_clients, *self.role_model_clients.values())
 
     async def _close_backend(self):
         return None

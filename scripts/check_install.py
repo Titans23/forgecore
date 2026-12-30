@@ -79,6 +79,9 @@ def describe(wheel: Path, commit: str) -> dict[str, str]:
                 raise ValueError(f"Source mismatch: {module}")
     return {
         "name": "forge-core",
+        "layout_version": "1",
+        "events_version": "1",
+        "layout_sha256": hashlib.sha256("\n".join(sorted(PACKAGE_FILES)).encode()).hexdigest(),
         "version": VERSION,
         "repository": REPOSITORY,
         "commit": commit,

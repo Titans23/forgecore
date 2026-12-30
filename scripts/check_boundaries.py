@@ -40,6 +40,10 @@ def violations(package: Path) -> list[str]:
         path_components = {node.right for node in ast.walk(tree)
                            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)}
         for node in ast.walk(tree):
+            if isinstance(node, ast.Compare) and name in {'messages.py', 'runtime/runner.py'}:
+                for operand in ast.walk(node):
+                    if isinstance(operand, ast.Constant) and operand.value in ('run_command', 'verify', 'finish_task'):
+                        errors.append(f'{name}:{node.lineno}: application tool dispatch belongs to a host')
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 value = node.value.replace("\\", "/").casefold()
                 if ("/" in value or node in path_components) and "forgecode" in value.split("/"):

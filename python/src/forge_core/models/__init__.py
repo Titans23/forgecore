@@ -4,12 +4,12 @@ from .api import create_model_client, gateway_for_plan, ModelPlan, ModelRequest,
 from .gateway import ModelGateway
 from .errors import ProviderError
 from .rate_limit import RequestLimiter
-from .registry import ProviderRegistry
+from .registry import PROVIDERS, ProviderInfo, ProviderRegistry, capabilities_for
 from forge_core.models.capabilities import ModelCapabilities
 from forge_core.models.errors import ModelCallError, ModelProtocolError
 
 __all__ = [
-    'create_model_client', 'gateway_for_plan', 'Binding', 'ModelCapabilities', 'ModelClient', 'ModelGateway', 'ModelPlan', 'ModelRequest',
+    'PROVIDERS', 'ProviderInfo', 'capabilities_for', 'create_model_client', 'gateway_for_plan', 'Binding', 'ModelCapabilities', 'ModelClient', 'ModelGateway', 'ModelPlan', 'ModelRequest',
     'ModelStrategy', 'ModelTarget', 'ProviderConfig', 'ProviderRegistry', 'ProviderError',
     'RequestLimiter', 'Requirements', 'ModelCallError', 'ModelProtocolError',
 ]

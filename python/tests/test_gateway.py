@@ -290,3 +290,62 @@ def test_authorization_precedes_construction_and_backup_is_lazy():
     assert collect(gateway) == [DONE]
     asyncio.run(gateway.aclose())
     assert script.closed == 1
+
+
+def test_transport_catalog_and_host_validation():
+    from forge_core.models import PROVIDERS, ProviderRegistry, ProviderConfig, capabilities_for
+    from types import SimpleNamespace
+    assert tuple(PROVIDERS) == ProviderRegistry().names
+    with pytest.raises(TypeError):
+        PROVIDERS['other'] = PROVIDERS['gemini']
+    for name, spec in PROVIDERS.items():
+        profile = ProviderConfig(name, 'model', 'fixture', spec.endpoint)
+        assert ProviderRegistry().capabilities(profile).accepts_images == spec.images
+        assert capabilities_for(SimpleNamespace(provider=name)).accepts_images == spec.images
+    for url in ('https://example.invalid/?q=secret', 'http://host:99999', 'https://user@host/path', 'http://host/#x'):
+        with pytest.raises(ValueError, match='provider configuration'):
+            ProviderConfig('local', 'model', 'unused', url)
+
+
+def test_session_binds_authorized_plan_before_first_request(tmp_path):
+    from forge_core.api import HarnessSession, SessionOptions
+    from forge_core.models import ModelPlan, ModelTarget, ProviderConfig, ProviderRegistry, ProviderError
+    from forge_core.events import ModelTextDelta, ModelResponseCompleted
+
+    made = []
+    class Offline:
+        def __init__(self, config, **options):
+            assert options['max_retries'] == 0
+            self.provider = config.provider
+            self.model = config.model_id
+            made.append(self.model)
+
+        async def stream(self, **kwargs):
+            yield ModelTextDelta('ok')
+            yield ModelResponseCompleted('end_turn')
+
+    async def run():
+        reg = ProviderRegistry()
+        reg.register('test', Offline, capabilities=ModelCapabilities(context_window=262144))
+        targets = tuple(ModelTarget('test', n, n) for n in ('a', 'b'))
+        profiles = {n: ProviderConfig('test', n, 'fixture', 'https://offline.invalid') for n in ('a', 'b')}
+        plan = ModelPlan(targets, fallback_on=frozenset({'timeout'}))
+        opts = SessionOptions(data_root=tmp_path)
+        with pytest.raises(ProviderError):
+            await HarnessSession.open(opts, registry=reg, model_plan=plan, profiles={'a': profiles['a']})
+        assert not made
+        async with await HarnessSession.open(opts, registry=reg, model_plan=plan, profiles=profiles) as h:
+            assert h.conversation.client.plan == plan
+            assert (await h.run('hello')).text == 'ok'
+            assert made == ['a']
+    asyncio.run(run())
+
+
+def test_smaller_fallback_rejected_for_actual_history():
+    from forge_core.models.routing import eligible_targets
+    from forge_core.models import ModelPlan, ModelTarget, Binding
+    targets = tuple(ModelTarget('offline', key, key) for key in ('a', 'b'))
+    grants = {t: Binding(lambda: None, ModelCapabilities(context_window=size))
+              for t, size in zip(targets, [16384, 512])}
+    plan = ModelPlan(targets, fallback_on=frozenset({'timeout'}))
+    assert eligible_targets(plan, grants, input_tokens=600) == [targets[0]]

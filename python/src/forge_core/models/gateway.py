@@ -161,7 +161,14 @@ class ModelGateway:
         return client
 
     async def stream(self, messages, tools=None, system=None):
-        targets = eligible_targets(self._plan, self._grants, images=contains_images(messages), tools=bool(tools))
+        # Check the actual history on each call. A smaller fallback must not
+        # inherit the primary model's context capacity.
+        estimate = 0
+        if len(self._plan.candidates) > 1:
+            from forge_core.context.manager import context_stats
+            estimate = context_stats(messages, system_prompt=system or '', tools=tools).estimated_tokens
+        targets = eligible_targets(self._plan, self._grants, images=contains_images(messages),
+                                   tools=bool(tools), input_tokens=estimate)
         routes = [(t, lambda t=t: self._get(t)) for t in targets]
         if targets[0] != self._plan.candidates[0]:
             messages = [{k: v for k, v in m.items() if k != 'provider_state'} for m in messages]

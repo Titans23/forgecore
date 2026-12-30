@@ -59,18 +59,21 @@ class NeutralPolicy:
     async def cancel(self, *, retain=False):
         pass
 
-    def _pending_command_reason(self):
+    def project_streams(self, call):
+        return False
+
+    def pending_operation(self):
         return None
 
-    async def _workspace_completion_reasons(self):
+    async def completion_requirements(self):
         return ()
 
-    def _offer_delivery_repair(self, reasons):
+    def offer_repair(self, reasons):
         return False
 
     async def _completion_reasons(self) -> tuple[str, ...]:
         import inspect
-        reasons = list(await self._workspace_completion_reasons())
+        reasons = list(await self.completion_requirements())
         for name, callback in self.checks.items():
             try:
                 result = callback()
@@ -84,13 +87,13 @@ class NeutralPolicy:
         return tuple(reasons)
 
     async def assess(self, ctx):
-        pending = self._pending_command_reason()
+        pending = self.pending_operation()
         if pending:
             return CompletionDecision('continue', 'pending_operation', feedback=pending)
         reasons = await self._completion_reasons()
         if reasons:
             self.declared_status = 'completed'
-            if self._offer_delivery_repair(reasons):
+            if self.offer_repair(reasons):
                 return CompletionDecision('continue', 'repair_requested')
             return CompletionDecision('partial', 'acceptance_unmet', reasons)
         return CompletionDecision('completed', 'completed')

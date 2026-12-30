@@ -172,13 +172,19 @@ class PluginContext:
             raise PluginError(f'Missing service: {name}')
         return self._host.services[name]
 
-    def register_provider(self, name, factory):
+    def register_provider(self, name, factory, *, capabilities=None):
         self._require_active()
         from forge_core.models.registry import BUILTINS
         if not callable(factory) or not isinstance(name, str) or not name.strip():
             raise PluginError('Invalid provider')
         if name in BUILTINS or name in self._host.providers:
             raise PluginError(f'Duplicate provider: {name}')
+        if capabilities is not None:
+            from forge_core.models.capabilities import ModelCapabilities
+            if not isinstance(capabilities, ModelCapabilities):
+                raise PluginError('Invalid provider capabilities')
+            self._host.provider_capabilities[name] = capabilities
+            self.effect(lambda: self._host.provider_capabilities.pop(name, None))
         self._host.providers[name] = factory
         self.effect(lambda: self._host.providers.pop(name, None))
 
@@ -233,6 +239,7 @@ class PluginHost:
         self.workspace = workspace
         self.data_root = Path(data_root)
         self.tools, self.services, self.providers = {}, {}, {}
+        self.provider_capabilities = {}
         self.sandbox_providers = {}
         self.handlers, self.cleanups = [], []
         self.checks = {}

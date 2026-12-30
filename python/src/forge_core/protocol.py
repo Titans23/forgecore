@@ -180,3 +180,12 @@ def validate_event(value):
         raise ContractError('Unknown event type')
     _validate_contract(event['payload_schema'], value['attributes'])
     return value
+
+
+# Stable host-facing contract helpers. Callers receive a detached schema.
+check_tree = _check_tree
+absolute_references = _absolute_references
+
+
+def compiled_schema(key):
+    return deepcopy(_compiled_schema(key))

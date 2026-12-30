@@ -130,3 +130,6 @@ def calculate_cost(usage,rates):
                 return None
             cost+=Decimal(count)*Decimal(rates[component])/Decimal(1000000)
         return decimal_text(cost)
+
+
+validate_count = _count

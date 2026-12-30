@@ -1186,6 +1186,16 @@ class SessionStore[T]:
         )
 
     @staticmethod
+    def read_records(path: Path) -> list[dict[str, Any]]:
+        """Read and verify a journal without opening a session or replaying work."""
+        return SessionStore._read_records(path)
+
+    @staticmethod
+    def read_payload(record: dict[str, Any], path: Path) -> dict[str, Any]:
+        """Resolve a validated journal record, including checked external payloads."""
+        return SessionStore._payload(record, path)
+
+    @staticmethod
     def _read_records(path: Path) -> list[dict[str, Any]]:
         try:
             lines = private_storage_path(path).read_text(encoding='utf-8').splitlines()

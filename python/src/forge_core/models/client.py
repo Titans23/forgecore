@@ -47,13 +47,31 @@ class ProviderConfig:
 
     def __post_init__(self):
         from urllib.parse import urlsplit
-        url = urlsplit(self.base_url)
-        if (not self.model_id or not self.api_key or not url.hostname or url.scheme not in ('http', 'https')
-                or url.username is not None or url.password is not None or url.query or url.fragment
-                or self.max_tokens < 1 or self.context_window is not None and self.context_window < 1
+        try:
+            url = urlsplit(self.base_url)
+            port = url.port
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid provider configuration') from None
+        if (not all(isinstance(x, str) and x.strip() for x in (self.provider, self.model_id, self.api_key, self.base_url))
+                or not url.hostname or port == 0 or url.scheme not in ('http', 'https')
+                or any(c.isspace() for c in self.base_url)
+                or self.input_modalities is not None and (not self.input_modalities or
+                    any(x not in ('text', 'image') for x in self.input_modalities))
+                or url.username is not None or url.password is not None or '?' in self.base_url or '#' in self.base_url
+                or type(self.max_tokens) is not int or self.max_tokens < 1
+                or self.context_window is not None and (type(self.context_window) is not int or self.context_window < 1)
+                or type(self.request_timeout_seconds) not in (int, float)
                 or self.request_timeout_seconds <= 0 or not isfinite(self.request_timeout_seconds)
                 or self.chat_token_field not in ('max_tokens', 'max_completion_tokens')):
             raise ValueError('Invalid provider configuration')
+
+    @classmethod
+    def from_profile(cls, profile):
+        """Validate the transport subset without disclosing or retaining host policy."""
+        from dataclasses import fields
+        if isinstance(profile, cls):
+            return profile
+        return cls(**{f.name: getattr(profile, f.name) for f in fields(cls)})
 
 
 @dataclass(frozen=True, slots=True)

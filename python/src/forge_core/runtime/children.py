@@ -39,8 +39,11 @@ def child_request(parent, definition, role):
     agent = parent.agent_definition
     if agent.base == "core" and definition.base != "core":
         raise ValueError("A core parent cannot grant coding capabilities")
-    if definition.base == "coding" and definition.sandbox_provider != agent.sandbox_provider:
-        raise ValueError("Child sandbox provider must be inherited from the parent")
+    if definition.base != "core":
+        authorize = getattr(getattr(parent, 'child_factory', None), 'validate_inheritance', None)
+        if authorize is None:
+            raise ValueError('Child domain requires explicit host authorization')
+        authorize(definition)
     if not definition.enabled_features <= agent.enabled_features:
         raise ValueError("Child features must be inherited from the parent")
     if role != "worker" and (role in {"main", "summary"} or role not in agent.role_models):

@@ -116,7 +116,7 @@ class SummaryPrompt:
     instructions: str = (
         'Summarize this conversation as one JSON object. '
         'Return JSON only, with fields goal, constraints, findings, '
-        'failed_attempts, verification, open_questions, and next_action. '
+        'failed_attempts, open_questions, and next_action. '
         'Every field except goal and next_action is a list of strings. '
         'Preserve user restrictions and failed approaches.\n\n'
     )

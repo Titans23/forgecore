@@ -105,10 +105,16 @@ class HarnessSession:
 
     @classmethod
     async def open(cls, options: SessionOptions, *, model_client_factory=None, provider_config=None, authorizer=None,
+                   model_plan=None, profiles=None, registry=None, model_limiter=None,
                    trajectory_recorder=None, continue_session=False, resume_identifier=None,
                    fork_session=False, model_override=None, defer_new_session=False, convert_history=None):
-        if not callable(model_client_factory) and provider_config is None:
-            raise ValueError("A model_client_factory is required")
+        if model_client_factory is None:
+            if provider_config is None and model_plan is None:
+                raise ValueError("A model_client_factory is required")
+            if model_plan is not None and (provider_config is not None or profiles is None):
+                raise ValueError("Use a model plan with authorized profiles or one provider config")
+            if model_plan is not None:
+                profiles = dict(profiles)
         scope = _private_path(options.data_root, "agents", options.agent.name)
         project = _private_path(options.data_root, "projects", project_storage_key(scope))
         _private_path(project, "sessions")
@@ -117,16 +123,21 @@ class HarnessSession:
         host = None
         if options.agent.plugins:
             host = await PluginHost(data_root=options.data_root, capability_mapper=_capability).load(options.agent.plugins)
-            if host.providers and provider_config is None:
+            if host.providers and provider_config is None and model_plan is None and registry is None:
                 error = ValueError("Model provider plugins require a host model registry")
                 error.plugin_cleanup = await host.close()
                 raise error
-        if provider_config is not None and model_client_factory is None:
-            from forge_core.models import ProviderRegistry, create_model_client
+        if model_client_factory is None:
+            from forge_core.models import ProviderRegistry, create_model_client, gateway_for_plan
 
             def model_client_factory():
-                providers = ProviderRegistry(host.providers if host else None)
-                return create_model_client(provider_config, registry=providers)
+                if registry is not None and host and host.providers:
+                    raise ValueError('Cannot mix an external registry and plugin providers')
+                providers = registry if registry is not None else ProviderRegistry(
+                    host.providers if host else None, plugin_capabilities=host.provider_capabilities if host else None)
+                if model_plan is not None:
+                    return gateway_for_plan(model_plan, profiles, registry=providers, limiter=model_limiter).prepare()
+                return create_model_client(provider_config, registry=providers, limiter=model_limiter)
         conversation, journal, _ = await open_runtime(
             scope, data_root=options.data_root, agent=options.agent,
             model_client_factory=model_client_factory, plugin_host=host,
@@ -200,6 +211,27 @@ class HarnessSession:
         if result is None:
             raise RuntimeError('Harness ended without a terminal result')
         return result
+
+    async def set_model(self, *, model_client_factory=None, provider_config=None, registry=None,
+                        model_plan=None, profiles=None, model_limiter=None):
+        """Change an idle SDK session using explicit grants. Never discover host credentials."""
+        from forge_core.models import create_model_client, gateway_for_plan
+        from forge_core.runtime.factory import switch_model
+        if self._closed or self.running:
+            raise RuntimeError('Model changes require an idle open session')
+        if model_client_factory is None:
+            if model_plan is not None and provider_config is None and profiles is not None:
+                profiles = dict(profiles)
+                def model_client_factory():
+                    return gateway_for_plan(model_plan, profiles, registry=registry, limiter=model_limiter).prepare()
+            elif provider_config is not None and model_plan is None:
+                def model_client_factory():
+                    return create_model_client(provider_config, registry=registry, limiter=model_limiter)
+            else:
+                raise ValueError('Specify one authorized model configuration or plan')
+        selection = await switch_model(self.conversation, model_client_factory, alias='default', selection={})
+        self.conversation.child_factory = NeutralChildren(self.conversation, type(self).open, model_client_factory)
+        return selection
 
     def cancel(self):
         if self._task is None:

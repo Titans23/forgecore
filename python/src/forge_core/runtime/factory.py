@@ -163,3 +163,101 @@ async def open_runtime(scope: Path, *, data_root: Path, model_client_factory, pl
         raise
     startup.release()
     return result
+
+
+def resume_target(store, identifier, *, provider, allow_profile=False):
+    """Validate the selected persisted branch before touching the active session."""
+    state, journal = store.open(identifier)
+    if state.read_only_reason:
+        raise UnsupportedDomainError(state.read_only_reason)
+    if journal.read_only:
+        raise ValueError('Legacy sessions are read-only; fork one before continuing.')
+    if state.info.provider and state.info.provider != provider and not (allow_profile and state.model_selection):
+        raise ValueError('This session uses a different provider; open it with its profile or fork it.')
+    if not state.messages and state.active_task is None and not state.pending_inputs:
+        raise ValueError(f'Session {state.info.session_id} has no resumable conversation history.')
+    return state, journal
+
+
+def restore_history(conversation, state=None):
+    """Restore messages and inbox in place. The host rebinds its domain services."""
+    conversation.messages[:] = list(state.messages) if state else []
+    conversation.context.reset_history()
+    conversation._pending_hook_context.clear()
+    conversation.inbox.restore(state.pending_inputs if state else ())
+
+
+def branch_history(conversation, name=None):
+    source = conversation.session_store.load(conversation.session_journal.session_id)
+    return conversation.session_store.fork(
+        source, messages=conversation.messages, task=conversation.active_task,
+        model=str(getattr(conversation.client, 'model', source.info.model)), name=name)
+
+
+def new_history(conversation):
+    client = conversation.client
+    return conversation.session_store.create(
+        model=str(getattr(client, 'model', '')), provider=str(getattr(client, 'provider', '')),
+        deferred=getattr(conversation, 'defer_new_sessions', False))
+
+
+async def switch_model(conversation, create, *, alias, selection, create_router=None,
+                       approve_images=None, invalid=ValueError):
+    """Stage transports and portable history, then journal and publish without yielding."""
+    from forge_core.context.manager import context_stats, request_output_tokens
+    from forge_core.messages import portable_history
+    from forge_core.models.registry import capabilities_for
+    from forge_core.models.routing import contains_images
+
+    c = conversation
+    if c._running or c._close_task is not None or getattr(c, '_switching', False):
+        raise RuntimeError('Model changes require an idle open session')
+    journal = c.session_journal
+    if journal is not None and getattr(journal, 'write_uncertain', False):
+        raise SessionError('Reopen the journal before changing models')
+    previous = {id(client) for client in c._model_clients() if client is not None}
+    pending = ModelStartup(lambda factory: factory())
+    c._switching = True
+    try:
+        client = pending.create(create)
+        if not callable(getattr(client, 'stream', None)) or iscoroutinefunction(client.stream):
+            raise TypeError('The model factory must return a streaming client')
+        router = pending.create(create_router) if create_router else None
+        if id(client) in previous or (router is not None and id(router) in previous):
+            raise invalid('A different model needs a separate transport')
+        history = portable_history(c.messages)
+        caps = capabilities_for(client)
+        if contains_images(history) and (not caps.accepts_images or not (
+                approve_images if approve_images is not None else caps.model_input_modalities
+                and 'image' in caps.model_input_modalities)):
+            raise ValueError('Target must explicitly declare image input support for this history')
+        window = selection.get('context_window', caps.context_window)
+        output = selection.get('max_tokens', caps.max_output_tokens)
+        if window is not None:
+            c.context.config.pressure_threshold(window)
+            stats = context_stats(history, system_prompt=c.system_prompt, tools=c._tool_definitions(),
+                                  context_window_tokens=window, reserved_output_tokens=output or 1)
+            if request_output_tokens(stats) <= 0:
+                raise ValueError('Target context window is too small; compact explicitly or open a new session')
+        selected = dict(selection)
+        for key, attr in (('provider', 'provider'), ('model', 'model')):
+            selected.setdefault(key, getattr(client, attr, ''))
+        if journal is not None:
+            journal.append('model_selected', {'alias': alias, 'selection': selected, 'messages': history})
+        pending.release()
+        c.retired_model_clients.extend([c.client, *c.role_model_clients.values()])
+        c.role_model_clients.clear()
+        if router is not None:
+            c.retired_model_clients.append(c.intent_router.client)
+            c.intent_router.client = router
+        c.client = client
+        c.messages[:] = history
+        return selected
+    except BaseException as error:
+        pending.clients[:] = [c for c in pending.clients if id(c) not in previous]
+        failures = await pending.close()
+        if failures:
+            error.cleanup_report = {'state': 'unknown', 'client_close_errors': failures}
+        raise
+    finally:
+        c._switching = False

@@ -274,3 +274,57 @@ def activate(ctx, config):
         with pytest.raises(ProviderError, match="not registered"):
             await HarnessSession.open(SessionOptions(data_root=tmp_path / "other"), provider_config=config)
     asyncio.run(run())
+
+
+def test_model_transition_commits_once_and_reopens_without_replaying(tmp_path):
+    async def run():
+        opts = SessionOptions(data_root=tmp_path)
+        first, alternate, rejected = ScriptedModel(), ScriptedModel(), ScriptedModel()
+        alternate.model = 'other'
+        rejected.context_window = 32
+        async with await HarnessSession.open(opts, model_client_factory=lambda: first) as h:
+            await h.run('initial')
+            old = h.journal.path.read_bytes()
+            with pytest.raises(ValueError):
+                await h.set_model(model_client_factory=lambda: rejected)
+            assert rejected.closed == 1 and h.conversation.client is first
+            assert old == h.journal.path.read_bytes()
+            assert (await h.set_model(model_client_factory=lambda: alternate))['model'] == 'other'
+            assert alternate.calls == 0
+            await h.run('next')
+            assert alternate.calls == 1 and first.calls == 1
+            sid = h.session_id
+        assert first.closed == alternate.closed == 1
+        latest = ScriptedModel()
+        latest.model = 'other'
+        async with await HarnessSession.open(opts, model_client_factory=lambda: latest,
+                                             resume_identifier=sid) as restored:
+            assert latest.calls == 0 and len(restored.conversation.messages) == 4
+            assert sum(r['type'] == 'model_selected' for r in journal_events(restored.journal.path)) == 1
+    asyncio.run(run())
+
+
+def test_public_journal_accounting_is_read_only(tmp_path):
+    from forge_core.sessions.trajectory import request_accounting
+    async def run():
+        async with await HarnessSession.open(SessionOptions(data_root=tmp_path),
+                                             model_client_factory=ScriptedModel) as h:
+            await h.run('first')
+            path = h.journal.path
+        data = path.read_bytes()
+        report = request_accounting(path)
+        assert report['observed_requests'] == 1
+        assert not report['usage_complete']
+        assert report['reported_usage'] is None
+        assert len(journal_events(path, kinds={'user_message'})) == 1
+        assert request_accounting(path) == report and path.read_bytes() == data
+    asyncio.run(run())
+
+
+def test_agent_configuration_roundtrip_and_invalid_capabilities():
+    from forge_core.agents import AgentDefinition, PluginSpec
+    agent = AgentDefinition(tools=('agenda',), plugins=(PluginSpec('calendar', requires=('base',)),))
+    assert AgentDefinition.from_dict(agent.as_dict()) == agent
+    for params in ({'tools': ('agenda', 'agenda')}, {'plugins': ('x',)}, {'features': ('unsupported',)}):
+        with pytest.raises(ValueError):
+            AgentDefinition(**params)

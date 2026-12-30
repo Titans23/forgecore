@@ -589,7 +589,8 @@ class TurnRunner:
         self._commit_messages()
 
     def _append_results(self, results) -> None:
-        message = build_tool_result_message(results)
+        project = getattr(self.policy, 'project_streams', None)
+        message = build_tool_result_message(results, project_streams=project)
         self.conversation.context.persist_tool_result_message(message)
         self.messages.append(message)
         if self.journal is not None:

@@ -122,13 +122,17 @@ def build_assistant_message(
 
 
 def build_tool_result_message(
-    tool_results: list[tuple[ToolCall, ToolResult]],
+    tool_results: list[tuple[ToolCall, ToolResult]], *, project_streams=None,
 ) -> dict[str, Any]:
     '''Build one user message containing ordered Anthropic tool results.'''
     content: list[dict[str, Any]] = []
     for tool_call, result in tool_results:
         body: str | list[Any]
-        if tool_call.name in {'run_command', 'verify'} and result.content:
+        # Legacy direct callers supply execution metadata. In a real turn the
+        # registered implementation decides, never an untrusted tool name.
+        preview = (project_streams(tool_call) if project_streams is not None
+                   else 'exit_code' in result.metadata)
+        if preview and result.content:
             # The execution record and SDK keep raw streams. The model already
             # sees their labelled preview in content, including truncation hints.
             metadata = dict(result.metadata)
@@ -174,3 +178,31 @@ def serialize_tool_result(result: ToolResult) -> str:
         ensure_ascii=False,
         default=str,
     )
+
+
+def portable_history(messages):
+    """Project completed tool history as visible text, retaining all image blocks.
+
+    Foreign provider signatures are not portable. The original structured history
+    remains in the Journal; this projection is explicitly recorded on selection.
+    """
+    result = []
+    for message in messages:
+        content = message.get('content', '')
+        if isinstance(content, str):
+            result.append({'role': message['role'], 'content': content})
+            continue
+        blocks = []
+        for block in content:
+            if block['type'] in {'text', 'image'}:
+                blocks.append(deepcopy(block))
+            elif block['type'] == 'tool_use':
+                blocks.append({'type': 'text', 'text': '[Earlier tool call] ' + json.dumps(block, ensure_ascii=False)})
+            elif block['type'] == 'tool_result':
+                value = block.get('content', '')
+                blocks.append({'type': 'text', 'text': '[Earlier tool result ' + block['tool_use_id'] + '] '})
+                blocks.extend(deepcopy(value) if isinstance(value, list) else [{'type': 'text', 'text': value}])
+            else:
+                raise ValueError(f'Cannot port historical message block: {block["type"]}')
+        result.append({'role': message['role'], 'content': blocks})
+    return result

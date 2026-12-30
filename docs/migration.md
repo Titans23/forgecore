@@ -23,9 +23,13 @@
 
 Journal v2 的状态、写入头和工具去重来自同一有效分支。中性日志记录 `writer=forge-core` 和 `forge_core_version`。兼容宿主可通过 `writer_version` 注入旧版 `forge_version`，由 `DomainCodec` 编解码并重放领域任务，投影 `task_id`、`changed_paths` 和 `summary`。原始日志无需批量改写。
 
-默认逻辑作用域为 `data_root/agents/<name>`。切换模型需显式分支和可移植历史。前台子会话继承父回合工具范围、插件配置和截止时间。子调用用量归入父回合，借用的客户端由原所有者关闭。清理异常应核对 `cleanup_report`。
+默认逻辑作用域为 `data_root/agents/<name>`。恢复时更换模型仍需显式分支。已打开的空闲会话可用 `await session.set_model(...)` 显式授权新客户端或模型计划。历史投影、图片与窗口检查通过后才写入 `model_selected`。前台子会话继承父回合工具范围、插件配置和截止时间。子调用用量归入父回合，借用的客户端由原所有者关闭。清理异常应核对 `cleanup_report`。
 
 ATIF 和 OpenAI 导出只读有效日志链，保留写入方与导出器版本。可通过 `secrets` 提供额外脱敏值，原始日志和调试授权由宿主管理。
+
+宿主通过 `AgentConfig` 共享配置解析。独立 SDK 仍用中立的 `AgentDefinition`。模型策略由宿主决定，`HarnessSession.open(model_plan=..., profiles=...)` 只使用显式授权的目标。传输默认值通过 `forge_core.models.PROVIDERS` 查询，不读取应用环境。URL 不能带查询串，迁移时将凭据放回专用配置字段。
+
+只读消费者使用 `SessionStore.read_records`、`SessionStore.read_payload` 或 `sessions.trajectory.journal_events`。用 `request_accounting` 区分全角色记录、旧根会话记录与未知用量。Journal v2 格式不变。
 
 ## 迁入源码
 
@@ -54,7 +58,7 @@ CI 只在构建作业生成候选，单独传递摘要。Linux 和 Windows 下�
 
 只检查可信构建。清单与文件一起下载时，单凭两者相符无法确认制品来源。
 
-构建流程不会推送提交或发布包。下游切换时需一起固定来源提交、制品和依赖锁。
+清单格式 1 记录事件契约版本和包内路径集合的 SHA-256。下游应独立核对来源、提交、wheel 摘要、RECORD 和清单，不信任文件自报的摘要。构建流程不会推送提交或发布包。下游切换时需一起固定来源提交、制品和依赖锁。
 回退时恢复上一组匹配的应用代码、锁和原始 wheel，并在新环境复验。
 
 <a id="context-sources"></a>

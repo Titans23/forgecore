@@ -95,6 +95,6 @@ uv run --project python --no-sync python scripts/check_install.py
 
 ## 许可和来源
 
-根目录与 Python 发行包保留原始 MIT 许可和版权声明。
+根目录与 Python 发行包保留原始 MIT 许可和版权声明。工具结果裁剪的[第三方许可](python/THIRD_PARTY_NOTICES.md)随 wheel 分发。
 [来源表](docs/origins.csv) 按批次记录原仓库、完整提交、
 文件路径与 SHA-256、符号、目标路径、验证用例和许可。未提交的差异需要单独记录。

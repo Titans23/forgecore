@@ -12,12 +12,15 @@ from wheel_contents import DIST_INFO, PACKAGE_FILES, PROJECT, ROOT, VERSION
 
 
 @pytest.fixture
-def candidate(tmp_path):
+def candidate(tmp_path, request):
     wheel = tmp_path / check_install.FILENAME
     with ZipFile(wheel, "w") as archive:
         for module in PACKAGE_FILES:
             archive.write(ROOT / "python/src" / module, module)
         archive.write(ROOT / "LICENSE", f"{DIST_INFO}/licenses/LICENSE")
+        notice = getattr(request, "param", (ROOT / "python/THIRD_PARTY_NOTICES.md").read_bytes())
+        if notice is not None:
+            archive.writestr(f"{DIST_INFO}/licenses/THIRD_PARTY_NOTICES.md", notice)
         deps = "".join(f"Requires-Dist: {item}\n" for item in PROJECT["dependencies"])
         for key, specs in PROJECT["optional-dependencies"].items():
             deps += f"Provides-Extra: {key}\n"
@@ -32,6 +35,8 @@ def candidate(tmp_path):
             lines.append(f"{name},sha256={digest},{len(data)}")
         lines.append(f"{DIST_INFO}/RECORD,,")
         archive.writestr(f"{DIST_INFO}/RECORD", "\n".join(lines) + "\n")
+    if hasattr(request, "param"):
+        return wheel
     manifest = check_install.describe(wheel, "a" * 40)
     (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return wheel
@@ -39,6 +44,12 @@ def candidate(tmp_path):
 
 def test_matching_artifact(candidate):
     assert check_install.verify(candidate.parent, "a" * 40) == candidate
+
+
+@pytest.mark.parametrize("candidate", [None, b"truncated"], indirect=True)
+def test_missing_or_altered_notice_is_rejected_even_with_consistent_record(candidate):
+    with pytest.raises(ValueError, match="THIRD_PARTY_NOTICES|Third-party notice"):
+        check_install.describe(candidate, "a" * 40)
 
 
 def test_missing_event_resource(candidate):

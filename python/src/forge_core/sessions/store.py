@@ -842,7 +842,7 @@ class SessionStore[T]:
         if identifier is None:
             for info in self.list():
                 state, records = self._read_snapshot(info.path)
-                if state.messages or state.active_task is not None or state.unsupported_tasks:
+                if state.messages or state.pending_inputs or state.active_task is not None or state.unsupported_tasks:
                     return state, records
             raise SessionNotFoundError(f'No saved conversation for {self.project_root}')
 
